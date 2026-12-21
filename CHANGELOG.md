@@ -6,7 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-First version, 1.0.0 (app, image and chart), released first as `v1.0.0-rc.1`.
+`v1.0.0-rc.1` is the first release candidate preparing v1.0.0 (one version, 1.0.0, for the app, the image
+and the chart).
 
 ### Added
 
