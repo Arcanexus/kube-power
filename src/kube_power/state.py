@@ -173,7 +173,9 @@ class StateCache:
         self.sources: dict[str, ClusterSource] = {}
         self.selectors: dict[str, Callable[[dict], bool]] = {}
         self.stores: dict[str, ClusterStore] = {}
-        self.running: set[tuple[str, str]] = set()  # actions running in this process
+        # Actions running in this process, (cluster, app) -> stopping or starting: the state the app shows
+        # meanwhile, before and after the annotations of the action come back through the watch.
+        self.running: dict[tuple[str, str], AppState] = {}
         self.sleep = asyncio.sleep
 
     # --- setup ------------------------------------------------------------------------------------
@@ -296,7 +298,9 @@ class StateCache:
             name = (application.get("metadata") or {}).get("name", "")
             app_workloads = workloads_of(application, workloads, self.settings.operators.get(name))
             app = build_app(cluster, application, app_workloads, self.settings)
-            if app.state in (AppState.STOPPING, AppState.STARTING) and (cluster, name) not in self.running:
+            if (action := self.running.get((cluster, name))) is not None:
+                app.state = action
+            elif app.state in (AppState.STOPPING, AppState.STARTING):
                 app.state = AppState.INTERRUPTED
             apps[name] = app
             pods_by_app[name] = pods_of(app_workloads, store.pods)

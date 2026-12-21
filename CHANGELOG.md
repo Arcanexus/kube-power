@@ -34,3 +34,13 @@ All notable changes to this project are documented here. The format follows
 - History of the actions in the `kube-power-history` ConfigMap (last 100, conflicts retried), one Event on
   the Application and one JSON log line per action.
 - `deploy/remote-cluster-rbac.yaml` and `deploy/cluster-secret.example.yaml` to register a remote cluster.
+- Login like kube-tower's, with kube-power's own names: built-in `admin` with a generated password in the
+  Secret `kube-power-auth`, local accounts, OIDC (PKCE) and the optional Dex of the chart, API keys `kp_`
+  with a role and an expiration, Basic auth, roles `readonly` and `admin` plus your own with permissions
+  (`power`, `profiles`, `logs`, `settings`) and clusters; requests from another site refused.
+- JSON API: apps, clusters, nodes, the plan of an action, stop and start (202, then in the background;
+  409 for a protected or blocked app or an action already running, 403 for a cluster the role does not
+  see), history, `/healthz`, `/readyz`, and live states over Server-Sent Events (`/api/events`, a ping
+  every 15 s), all filtered by the clusters of the user's roles; each app links to its page in Argo CD.
+  An app whose action runs shows `stopping` or `starting` at once, and an interrupted one says which
+  action Retry replays. Docs: `docs/api.md`, `docs/authentication.md`, `docs/rbac.md`.

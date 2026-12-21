@@ -15,3 +15,10 @@
 kube-power is under construction: the design is in
 [docs/superpowers/specs/2026-12-21-kube-power-design.md](docs/superpowers/specs/2026-12-21-kube-power-design.md)
 and the implementation plan in [docs/superpowers/plans/2026-12-21-kube-power-v1.md](docs/superpowers/plans/2026-12-21-kube-power-v1.md).
+
+## Documentation
+
+- [Configuration](docs/configuration.md) and [clusters](docs/clusters.md)
+- [How apps are stopped and started](docs/recipes.md)
+- [Authentication](docs/authentication.md) and [roles](docs/rbac.md)
+- [API](docs/api.md)

@@ -129,7 +129,7 @@ async def test_interrupted_on_startup(ops, clock):
     app = cache.get("k3s", "immich")
     assert app.state == AppState.INTERRUPTED and app.by == "alex"
     # while this process runs the action, it is stopping, not interrupted
-    cache.running.add(("k3s", "immich"))
+    cache.running[("k3s", "immich")] = AppState.STOPPING
     cache.resync("k3s")
     assert cache.get("k3s", "immich").state == AppState.STOPPING
     cache.running.clear()
@@ -137,6 +137,21 @@ async def test_interrupted_on_startup(ops, clock):
     result = await PowerExecutor(ops, clock=clock, sleep=clock.sleep).run(app, stop_plan(app, None), "alex", 300)
     assert result == AppState.OFF
     assert ops.workloads[("Deployment", "immich", "server")]["metadata"]["annotations"][ann.REPLICAS] == "2"
+
+
+def test_running_action_shows_its_state():
+    # the action was just started here: its state shows before the first annotation comes back
+    source = FakeSource([_application()], [_deployment("immich-server")])
+    cache, hub = _cache({"k3s": source})
+    cache.resync("k3s")
+    queue = hub.subscribe(lambda c: True)
+    cache.running[("k3s", "immich")] = AppState.STARTING
+    cache.rebuild("k3s")
+    assert cache.get("k3s", "immich").state == AppState.STARTING
+    assert queue.get_nowait()["state"] == "starting"
+    del cache.running[("k3s", "immich")]
+    cache.rebuild("k3s")
+    assert cache.get("k3s", "immich").state == AppState.ON
 
 
 async def test_hub_filters_by_visibility():
