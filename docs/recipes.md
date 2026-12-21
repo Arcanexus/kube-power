@@ -74,3 +74,26 @@ spec:
     syncOptions:
       - RespectIgnoreDifferences=true
 ```
+
+## What kube-power reads, and how often
+
+| What | Source | Refreshed |
+| --- | --- | --- |
+| state of the apps (on, stopping, off, starting, error, interrupted) | the Applications, watched | at once, pushed to the browsers |
+| workloads (replicas, suspend) | Deployments, StatefulSets, CronJobs, watched | at once |
+| pods and jobs, requests and limits | the pods | every 30 seconds |
+| current CPU and memory | metrics-server (optional) | every 15 seconds |
+| 7-day peak CPU and memory | Prometheus (optional, `clusters.prometheus.url`): `container_cpu_usage_seconds_total` and `container_memory_working_set_bytes` | every 5 minutes |
+
+Requests are what frees room for the scheduler. An app that is off keeps the requests saved at stop
+(`power.arcanexus.com/requests` on its Application), to show what it frees. An app in `stopping` or
+`starting` that no running kube-power is working on shows `interrupted`.
+
+## History and audit
+
+Each stop and start:
+
+- adds an entry to the `kube-power-history` ConfigMap in kube-power's namespace (the last
+  `historySize` actions, 100 by default, newest first): when, cluster, app, action, user, result, duration;
+- creates a Kubernetes Event on the Application (`Stopped`, `Started`, `StopFailed`, `StartFailed`);
+- logs one JSON line with `"event": "power"`, `action`, `cluster`, `app`, `user`, `result` and `durationS`.

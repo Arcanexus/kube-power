@@ -287,3 +287,64 @@ def test_kubernetes_ops_paths():
         assert namespace == "argocd" and body.reason == "Stopped" and body.note == "stopped by alex"
         assert body.regarding.name == "immich" and body.reporting_controller == "power.arcanexus.com/kube-power"
         events.assert_called_with(app_api)
+
+
+async def test_stop_saves_freed_requests(ops, clock):
+    import json
+
+    _setup(ops)
+    app = _app(ops)
+    executor = _executor(ops, clock)
+    assert await executor.run(app, stop_plan(app, None), "alex", 300, freed=(1.5, 2048)) == AppState.OFF
+    assert json.loads(ops.applications["immich"]["metadata"]["annotations"][ann.REQUESTS]) == {"cpu": 1.5, "mem": 2048}
+    # a retry of an interrupted stop keeps what the first one saved (the pods are already gone)
+    app = _app(ops)
+    await executor.run(app, stop_plan(app, None), "alex", 300, freed=(0, 0))
+    assert json.loads(ops.applications["immich"]["metadata"]["annotations"][ann.REQUESTS])["cpu"] == 1.5
+
+
+class RecordingHistory:
+    def __init__(self, fail=False):
+        self.entries, self.fail = [], fail
+
+    def add(self, entry):
+        if self.fail:
+            raise RuntimeError("configmap forbidden")
+        self.entries.append(entry)
+
+
+async def test_history_event_and_log(ops, clock, caplog):
+    import json
+    import logging
+
+    from kube_power import logger
+
+    _setup(ops)
+    ops.applications["immich"]["metadata"]["uid"] = "u-1"
+    history = RecordingHistory()
+    executor = PowerExecutor(ops, clock=clock, sleep=clock.sleep, now=lambda: "2026-12-21T16:00:00Z", history=history)
+    app = _app(ops)
+    caplog.set_level(logging.INFO, logger="kube_power.power")
+    assert await executor.run(app, stop_plan(app, None), "alex", 300) == AppState.OFF
+    (entry,) = history.entries
+    assert (entry.cluster, entry.app, entry.action, entry.user, entry.result) == ("k3s", "immich", "stop", "alex", "off")
+    assert entry.at == "2026-12-21T16:00:00Z" and entry.duration_s >= 0
+    involved, reason, message = ops.events[-1]
+    assert involved["metadata"]["uid"] == "u-1" and reason == "Stopped" and "alex" in message
+    record = next(r for r in caplog.records if getattr(r, "event", "") == "power")
+    line = json.loads(logger.JsonFormatter().format(record))
+    assert line["event"] == "power" and line["action"] == "stop" and line["cluster"] == "k3s" and line["result"] == "off"
+
+    ops.healthy = False
+    app = _app(ops)
+    assert await executor.run(app, start_plan(app, None), "sam", 10) == AppState.ERROR
+    assert history.entries[-1].result == "error" and history.entries[-1].action == "start"
+    assert ops.events[-1][1] == "StartFailed"
+
+
+async def test_history_failure_does_not_fail_the_action(ops, clock):
+    _setup(ops)
+    executor = PowerExecutor(ops, clock=clock, sleep=clock.sleep, history=RecordingHistory(fail=True))
+    app = _app(ops)
+    with mock.patch.object(ops, "create_event", side_effect=RuntimeError("events forbidden")):
+        assert await executor.run(app, stop_plan(app, None), "alex", 300) == AppState.OFF

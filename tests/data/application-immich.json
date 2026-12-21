@@ -1,0 +1,27 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "name": "immich",
+    "namespace": "argocd",
+    "labels": {"power.arcanexus.com/category": "Photos"},
+    "annotations": {}
+  },
+  "spec": {
+    "destination": {"server": "https://kubernetes.default.svc", "namespace": "immich"},
+    "syncPolicy": {"automated": {"prune": true, "selfHeal": true}}
+  },
+  "status": {
+    "resources": [
+      {"group": "apps", "version": "v1", "kind": "Deployment", "namespace": "immich", "name": "immich-server"},
+      {"group": "apps", "version": "v1", "kind": "StatefulSet", "namespace": "immich", "name": "immich-postgres"},
+      {"group": "batch", "version": "v1", "kind": "CronJob", "namespace": "immich", "name": "immich-backup"},
+      {"group": "", "version": "v1", "kind": "Service", "namespace": "immich", "name": "immich-server"},
+      {"group": "networking.k8s.io", "version": "v1", "kind": "Ingress", "namespace": "immich", "name": "immich"}
+    ],
+    "summary": {"externalURLs": ["https://photos.example.com/"]},
+    "sync": {"status": "Synced", "revision": "abc123"},
+    "health": {"status": "Healthy"},
+    "operationState": {"phase": "Succeeded", "syncResult": {"revision": "abc123"}}
+  }
+}
