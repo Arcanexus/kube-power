@@ -16,4 +16,12 @@ All notable changes to this project are documented here. The format follows
 - Cluster registry like kube-tower's (Secrets in the Argo CD format or with a `kubeconfig` key, Argo CD's
   own cluster Secrets), with where the Applications of each cluster live: its own Argo CD, or a central
   one on another registered cluster (`clusters.argocd.cluster`, Applications filtered by destination).
+- Stop and start plans for simple apps (Deployments, StatefulSets to 0, CronJobs suspended) and
+  operator-managed apps (operator first, then everything in its namespaces; databases first on start);
+  protected apps and apps with a DaemonSet or an HPA get no switch; an operator recipe refuses a stop while
+  a job runs (`blockIfPods`).
+- Executor that runs these plans without deleting anything: auto-sync paused with
+  `spec.syncPolicy.automated.enabled: false` (and only turned back on if kube-power paused it), the live
+  replicas saved in `power.arcanexus.com/replicas` before scaling (never overwritten on a retry), states
+  `stopping`, `off`, `starting`, `error` on the Application, timeouts of 5 min (stop) and 10 min (start).
 - `deploy/remote-cluster-rbac.yaml` and `deploy/cluster-secret.example.yaml` to register a remote cluster.
