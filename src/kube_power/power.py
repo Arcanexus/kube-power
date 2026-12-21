@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 
 from kube_power import annotations as ann
 from kube_power.classify import Step
+from kube_power.history import Entry, History
 from kube_power.kubeops import KubeOps
 from kube_power.model import SCALED_KINDS, App, AppState, Workload
 from kube_power.resources import requests_annotation
@@ -43,14 +44,23 @@ class PowerExecutor:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         now: Callable[[], str] = utc_now,
+        history: History | None = None,
     ):
-        self.ops, self.clock, self.sleep, self.now = ops, clock, sleep, now
+        self.ops, self.clock, self.sleep, self.now, self.history = ops, clock, sleep, now, history
 
     async def run(self, app: App, steps: list[Step], user: str, timeout: int, freed: tuple[float, int] | None = None) -> AppState:
         """Run the steps; the final state is written on the Application and returned. A failure or a timeout
         leaves the app in ERROR with the reason, the saved values untouched (stop or start again). `freed` (CPU,
         memory requests of the app) is written at stop, so that the app shows what it frees while off."""
         stopping = next((s.value for s in steps if s.action == "annotate_app"), "") == AppState.STOPPING.value
+        started, at = self.clock(), self.now()
+        result = await self._run(app, steps, user, timeout, freed, stopping)
+        await self._record(app, "stop" if stopping else "start", user, result, at, self.clock() - started)
+        return result
+
+    async def _run(
+        self, app: App, steps: list[Step], user: str, timeout: int, freed: tuple[float, int] | None, stopping: bool
+    ) -> AppState:
         deadline = self.clock() + timeout
         restored: list[tuple[Workload, int]] = []
         try:
@@ -75,6 +85,37 @@ class PowerExecutor:
             self.ops.patch_application(app.name, {"metadata": {"annotations": {ann.STATE: AppState.OFF.value}}})
             return AppState.OFF
         return AppState.ON
+
+    async def _record(self, app: App, action: str, user: str, result: AppState, at: str, duration: float) -> None:
+        """One history entry, one Event on the Application and one JSON log line per action. A failure here is
+        logged and never fails the action."""
+        log.info(
+            "%s %s/%s by %s: %s",
+            action,
+            app.cluster,
+            app.name,
+            user,
+            result.value,
+            extra={"event": "power", "action": action, "cluster": app.cluster, "app": app.name, "user": user,
+                   "result": result.value, "durationS": round(duration, 1)},
+        )  # fmt: skip
+        failed = result == AppState.ERROR
+        reason = (
+            {"stop": "Stopped", "start": "Started"}[action]
+            if not failed
+            else {"stop": "StopFailed", "start": "StartFailed"}[action]
+        )
+        try:
+            application = self.ops.get_application(app.name)
+            self.ops.create_event(application, reason, f"{action} by {user} via kube-power: {result.value}")
+        except Exception:  # noqa: BLE001
+            log.warning("cannot create the Event of %s %s/%s", action, app.cluster, app.name, exc_info=True)
+        if self.history is not None:
+            entry = Entry(at, app.cluster, app.name, action, user, result.value, round(duration, 1))
+            try:
+                await asyncio.to_thread(self.history.add, entry)
+            except Exception:  # noqa: BLE001
+                log.warning("cannot add %s %s/%s to the history", action, app.cluster, app.name, exc_info=True)
 
     # --- Application ------------------------------------------------------------------------------
     def _annotate_app(self, app: App, step: Step, user: str, freed: tuple[float, int] | None) -> None:

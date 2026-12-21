@@ -24,4 +24,13 @@ All notable changes to this project are documented here. The format follows
   `spec.syncPolicy.automated.enabled: false` (and only turned back on if kube-power paused it), the live
   replicas saved in `power.arcanexus.com/replicas` before scaling (never overwritten on a retry), states
   `stopping`, `off`, `starting`, `error` on the Application, timeouts of 5 min (stop) and 10 min (start).
+- Live state of the apps of every cluster: Applications, Deployments, StatefulSets and CronJobs watched
+  (reopened with a backoff of 1 s to 30 s, an unreachable cluster shown without blocking the others), pods
+  read every 30 s; state changes pushed to subscribers filtered by the clusters they may see; an app left
+  in `stopping` or `starting` by a restart shows `interrupted`.
+- Requests and limits of each app, current usage from metrics-server (every 15 s), 7-day peaks from
+  Prometheus (every 5 min, optional), pod and job counts, and node usage split by app; an app that is off
+  shows the requests saved at stop.
+- History of the actions in the `kube-power-history` ConfigMap (last 100, conflicts retried), one Event on
+  the Application and one JSON log line per action.
 - `deploy/remote-cluster-rbac.yaml` and `deploy/cluster-secret.example.yaml` to register a remote cluster.
