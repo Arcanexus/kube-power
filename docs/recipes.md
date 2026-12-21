@@ -63,7 +63,12 @@ spec:
       kind: Application
       jqPathExpressions:
         - .spec.syncPolicy.automated.enabled
-        - .metadata.annotations | with_entries(select(.key | startswith("power.arcanexus.com/")))
+        - .metadata.annotations["power.arcanexus.com/state"]
+        - .metadata.annotations["power.arcanexus.com/by"]
+        - .metadata.annotations["power.arcanexus.com/at"]
+        - .metadata.annotations["power.arcanexus.com/error"]
+        - .metadata.annotations["power.arcanexus.com/autosync"]
+        - .metadata.annotations["power.arcanexus.com/requests"]
   syncPolicy:
     automated: {prune: true, selfHeal: true}
     syncOptions:
