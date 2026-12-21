@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.15 (same base image as kube-tower), FastAPI, uvicorn, Jinja2, kubernetes client, httpx (Prometheus, OIDC), prometheus-client, PyYAML; pytest + pytest-asyncio + pytest-cov, ruff; Helm 3; GitHub Actions (Buildx/QEMU, kind).
 
-**Spec:** design doc https://claude.ai/artifact/NU54CihjTYDH8SX8bU4sVw and UX/UI doc https://claude.ai/artifact/BKByr2qtAyEi36WDZZMmHN (mockups: https://claude.ai/artifact/SM1xxnhsfMU2n4sVkEimf8). Reference implementation for everything "like kube-tower": https://github.com/Arcanexus/kube-tower (Apache-2.0, same owner): code is copied and adapted, never imported (see Global Constraints).
+**Spec:** `docs/superpowers/specs/2026-12-21-kube-power-design.md`. Reference implementation for everything "like kube-tower": https://github.com/Arcanexus/kube-tower (Apache-2.0, same owner): code is copied and adapted, never imported (see Global Constraints).
 
 ## Global Constraints
 
@@ -20,7 +20,7 @@
 - One version for app, image and chart: `pyproject.toml` version = `Chart.yaml` `version` = `appVersion`; release = tag `vX.Y.Z` (or `vX.Y.Z-rc.N`) on main.
 - Every PR updates `CHANGELOG.md` `[Unreleased]`, `docs/` when behavior changes, the chart and `docs/chart-values.md` when values change.
 - Coverage threshold 90 % (`fail_under = 90`), ruff line length 130, Python version and ruff target the same as kube-tower (`pyproject.toml`, Dockerfile).
-- Default protected apps: `root, argocd, authentik, external-secrets, certmanager, nfs-csi-driver, kube-prometheus-stack, kured, descheduler, tinyauth, oauth2-proxy, technitiumdns, tailscale, wireguard, kube-power`; monitoring, homepage and uptimekuma are NOT protected.
+- Default protected apps: `argocd, kube-power` plus any app in `protected` of the config; the example config in `docs/configuration.md` adds the usual platform apps (identity provider, ingress, external-secrets, cert-manager, storage drivers, monitoring stack).
 - Timeouts: stop 5 min, start 10 min; history 100 entries in ConfigMap `kube-power-history`.
 - Real time (SSE) is only for the app state (on, stopping, off, starting, error, interrupted); pod/job counts refresh every 30 s and on each state change; metrics-server every 15 s; Prometheus every 5 min.
 - UI: Cards is the default view (`?view=cards|table|nodes`, remembered in localStorage); explicit icons (inline SVG sprite, Lucide-style strokes, shipped in the image, no CDN) with `aria-label` and `title` everywhere text is not needed; the stop confirmation keeps full sentences and names the app on its button; WCAG 2.2 AA, 44 px touch targets, `prefers-reduced-motion`.
@@ -108,7 +108,7 @@ tests/requirements.txt, README.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, C
   - `@dataclass Settings(protected: list[str], operators: dict[str, OperatorRecipe], timeouts: Timeouts, history_size: int = 100, clusters: ..., auth: AuthSettings, logs: ...)`
   - `load_settings(path: str | None = None) -> Settings` (env `KUBE_POWER_CONFIG`, default `/etc/kube-power/config.yaml`; missing file = defaults)
 
-- [ ] **Step 1: Failing tests:** `test_same_keys_as_kube_tower` (the `clusters` and `auth` sections of kube-tower's documented example config load unchanged, apart from kube-tower-only keys, which are rejected with a message naming them), `test_defaults` (protected list equals the Global Constraints list exactly; `timeouts.stop == 300`, `timeouts.start == 600`; `history_size == 100`), `test_full_file` (loads `config-full.yaml` with the Ascender recipe from the spec: `operators["ascender"].namespaces == ["ascender"]`, `block_if_pods == "ansible-awx-job-id"`, durations `"5m"` → 300), `test_unknown_permission_rejected` (role with `permissions: [scan]` → `ValueError` naming `scan`), `test_api_key_prefix` (key `kt_...` rejected, `kp_` + 32 chars accepted).
+- [ ] **Step 1: Failing tests:** `test_same_keys_as_kube_tower` (the `clusters` and `auth` sections of kube-tower's documented example config load unchanged, apart from kube-tower-only keys, which are rejected with a message naming them), `test_defaults` (protected list is `["argocd", "kube-power"]`; `timeouts.stop == 300`, `timeouts.start == 600`; `history_size == 100`), `test_full_file` (loads `config-full.yaml` with an operator recipe named `ascender`: `operators["ascender"].namespaces == ["ascender"]`, `block_if_pods == "ansible-awx-job-id"`, durations `"5m"` → 300), `test_unknown_permission_rejected` (role with `permissions: [scan]` → `ValueError` naming `scan`), `test_api_key_prefix` (key `kt_...` rejected, `kp_` + 32 chars accepted).
 - [ ] **Step 2:** Run → FAIL. Port and trim kube-tower's config (drop images, helm, trivy, registries, git, internal, redis, resources sections).
 - [ ] **Step 3:** Run `pytest tests/test_config.py -v` → PASS. **Commit** `[ADD] Settings`.
 
@@ -148,7 +148,7 @@ tests/requirements.txt, README.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, C
   - `test_operator_stop_plan_order`: operator Deployment scaled first, then `wait_gone` on its pods, then every Deployment/StatefulSet of the recipe namespaces.
   - `test_operator_start_plan_order`: StatefulSets first, then Deployments, then the operator, then `resume_argo`, then `wait_healthy`.
   - `test_start_restores_annotated_values`: Deployment annotated `replicas=3` → `scale` value 3; annotated `0` → value 0; CronJob annotated `suspend=true` → `suspend` True (Review Focus 1, 2).
-  - `test_blocked_by_job_pods`: a pod labelled `ansible-awx-job-id` in ns `ascender` → `blockers == ["1 job en cours"]`; none → `[]`.
+  - `test_blocked_by_job_pods`: a pod labelled `ansible-awx-job-id` in ns `ascender` → `blockers == ["1 job running"]`; none → `[]`.
   - `test_state_of`: no annotation → ON; `"off"` → OFF; unknown value → ERROR.
 - [ ] **Step 2:** Run → FAIL; implement; run → PASS. **Commit** `[ADD] App model and stop/start plans`.
 
@@ -302,13 +302,20 @@ tests/requirements.txt, README.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, C
 - [ ] **Step 1: Failing test:** ported `test_docs_to_wiki.py` plus `test_every_doc_is_in_pages` (each `docs/*.md` appears in `PAGES`).
 - [ ] **Step 2:** Run → FAIL; port; write docs and site; run → PASS. **Commit** `[ADD] Documentation, wiki and website`.
 
-### Task 15: First release and deployment on the k3s cluster (gitops-argocd)
+### Task 15: First release and deployment
 
-**Files (repo `Arcanexus/gitops-argocd`):**
-- Create: `apps/kube-power/application.yaml` (Application from `oci://ghcr.io/arcanexus/charts`, chart `kube-power`, `targetRevision` = released version, values: host `power.arcanexus.com`, OIDC issuer `https://authentik.arcanexus.com/application/o/kube-power/`, `auth.groups: {kube-power-admins: admin}`, `argocd.url` = the Argo CD URL, Prometheus `http://kube-prometheus-stack-prometheus.kube-prometheus-stack.svc:9090`, Ascender operator recipe) plus an ExternalSecret `kube-power-oidc` from SSM `/authentik/kube-power` (clientId and clientSecret in one parameter).
-- Modify: `bootstrap/root.yaml` (`ignoreDifferences` for `argoproj.io/Application` on `jqPathExpressions: [".spec.syncPolicy.automated.enabled", ".metadata.annotations[\"power.arcanexus.com/*\"]"]` written as explicit keys, `syncOptions: RespectIgnoreDifferences=true`); authentik blueprint for provider/application `kube-power` and group `kube-power-admins` where the other apps' blueprints live; `scripts/ssm-kube-power.sh` and `.ps1` in project files.
-- [ ] **Step 1:** After Alex tags `v0.1.0` and the image and chart exist on ghcr, open the gitops PR; `helm template` the Application values locally; note that `root.yaml` must be re-applied by hand (`kubectl apply -f bootstrap/root.yaml`, zsh and PowerShell).
-- [ ] **Step 2:** With Alex: log in, stop and start one small app (stash), then Ascender with no job running; check the acceptance list of the design doc.
+Deployment on a given cluster is done in that cluster's GitOps repository, not here: once the
+maintainer tags `v0.1.0` and the image and chart exist on ghcr, add an Application for the chart, the
+OIDC client Secret through the cluster's secret store, the parent app-of-apps `ignoreDifferences` from
+`docs/recipes.md`, and the identity provider's application and admin group. Then stop and start one
+small app and one operator-managed app with no job running, and check the acceptance list below.
+
+**Acceptance:** stop/start of a simple app without `replicas` in its chart; nothing restarted by
+Argo CD for 10 minutes while off; a commit pushed while off applied on start; stop/start of an
+operator-managed app with its database intact; stop refused while an automation job runs; protected
+and unstoppable apps without a switch (API 409); 403 outside the user's clusters; restart of
+kube-power during a stop shows "interrupted" and Retry completes; no PVC, Secret or Application
+deleted.
 
 ---
 
@@ -323,4 +330,4 @@ tests/requirements.txt, README.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, C
 | 5 | 11 | kube-power |
 | 6 | 12, 13 | kube-power |
 | 7 | 14 | kube-power |
-| 8 | 15 | gitops-argocd (after Alex's tag `v0.1.0`) |
+| 8 | 15 | the cluster's GitOps repository (after the `v0.1.0` tag) |
