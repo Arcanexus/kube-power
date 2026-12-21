@@ -1,7 +1,7 @@
 fastapi==0.168.1
 # opentelemetry-api 1.46.0 broke fastapi 0.165 (get_logger TypeError on every request): skip 1.46.0
 opentelemetry-api==1.46.1
-uvicorn==0.57.0
+uvicorn==0.58.0
 jinja2==3.1.6
 httpx==0.29.0
 kubernetes==37.0.3
