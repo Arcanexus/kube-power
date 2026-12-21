@@ -1,0 +1,76 @@
+# Apply on every remote cluster kube-power should turn apps off and on in:
+#   kubectl apply -f remote-cluster-rbac.yaml
+# Then read the token and CA to build the cluster Secret (see deploy/cluster-secret.example.yaml):
+#   kubectl -n kube-power get secret kube-power-operator-token -o jsonpath='{.data.token}' | base64 -d
+#   kubectl -n kube-power get secret kube-power-operator-token -o jsonpath='{.data.ca\.crt}'
+# The verbs are exactly the ones of the chart's ClusterRole: no delete, no create on workloads. kube-power
+# patches Applications (auto-sync paused and resumed, power.arcanexus.com/* annotations), the replicas of
+# Deployments and StatefulSets and the suspend field of CronJobs; it only creates Events.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-power
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kube-power-operator
+  namespace: kube-power
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kube-power-operator-token
+  namespace: kube-power
+  annotations:
+    kubernetes.io/service-account.name: kube-power-operator
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kube-power-operator
+rules:
+  # Applications of the Argo CD of this cluster (when it has its own)
+  - apiGroups: ["argoproj.io"]
+    resources: ["applications"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "deployments/scale", "statefulsets/scale"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch"]
+  # Current CPU and memory (metrics-server)
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list"]
+  # One Event on the Application for each stop and start
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kube-power-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kube-power-operator
+subjects:
+  - kind: ServiceAccount
+    name: kube-power-operator
+    namespace: kube-power
