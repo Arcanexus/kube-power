@@ -49,7 +49,8 @@ All notable changes to this project are documented here. The format follows
   every 30 s and updated in place, a switch per app with a stop confirmation naming the app, a lock for
   protected apps, a detail panel, the history, light and dark themes, a bottom tab bar on phones, icons
   with labels, 44 px targets and reduced motion. Screenshots in `docs/images/` from
-  `.github/scripts/screenshots.py` (demo data, no cluster needed). Docs: `docs/ui.md`.
+  `.github/scripts/screenshots.py` (demo data, no cluster needed). Docs: `docs/ui-cards.md`,
+  `docs/ui-table.md`, `docs/ui-nodes.md`.
 - Entrypoint `python -m kube_power.main`: the UI and API on port 8080, Prometheus metrics on port 9090
   (`kube_power_app_state`, `kube_power_actions_total`, `kube_power_freed_memory_bytes`,
   `kube_power_freed_cpu_cores`, `kube_power_cluster_reachable`; Basic auth when `auth.metricsPublic` is false).
@@ -65,3 +66,8 @@ All notable changes to this project are documented here. The format follows
   `ignoreDifferences` on `/spec/syncPolicy/automated/enabled` (`RespectIgnoreDifferences=true`), a demo app
   whose Deployment has no `replicas` in git plus a CronJob, and a fake operator recreating its worker; each is
   stopped and started through the API, auto-sync stays paused for 120 s, and the replicas come back.
+- Documentation: quick start, installation, upgrading, permissions, security, troubleshooting and development
+  pages, the UI page split into one page per view; the GitHub wiki generated from `docs/` on every merge to
+  main (`.github/scripts/docs_to_wiki.py`, a page missing from its list fails the tests), and the product
+  website `site/` on GitHub Pages with the screenshots of `docs/images/`. README with features, screenshots
+  and quick start.

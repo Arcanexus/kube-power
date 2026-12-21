@@ -21,7 +21,15 @@ spec:
   ignoreDifferences:
     - group: argoproj.io
       kind: Application
-      jsonPointers: [/spec/syncPolicy/automated/enabled]
+      # The snippet of docs/recipes.md (App of apps)
+      jqPathExpressions:
+        - .spec.syncPolicy.automated.enabled
+        - .metadata.annotations["power.arcanexus.com/state"]
+        - .metadata.annotations["power.arcanexus.com/by"]
+        - .metadata.annotations["power.arcanexus.com/at"]
+        - .metadata.annotations["power.arcanexus.com/error"]
+        - .metadata.annotations["power.arcanexus.com/autosync"]
+        - .metadata.annotations["power.arcanexus.com/requests"]
   syncPolicy:
     automated:
       prune: true

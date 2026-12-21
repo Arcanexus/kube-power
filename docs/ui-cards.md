@@ -1,11 +1,17 @@
-# Using the UI
+# Cards view
 
 The UI is in French. Three views show the same apps, switched in one click from the header (or the bottom
 tab bar on phones): **Cartes** (the default), **Tableau** and **Nœuds**. The view is kept in the URL and
 remembered by the browser; the cluster selector shows one cluster or all of them. The dot **en direct**
 says the states arrive live (**reconnexion…** while kube-power is unreachable).
 
+The other views: [Table](ui-table.md) and [Nodes](ui-nodes.md).
+
 ![Cards view](images/cards.png)
+
+Apps grouped by category (the label `power.arcanexus.com/category` on the Application), namespace or
+cluster, one column on phones and up to four on wide screens. Each card has its switch, its reserved memory
+and CPU, its pods (ready / expected), its running jobs, and icon links to Argo CD and to the app itself.
 
 ## States
 
@@ -24,12 +30,6 @@ A protected app shows a lock (**Protégée**) instead of a switch, an app with a
 sign (**Pas d'interrupteur**) with the reason in its tooltip. Without the `power` permission the switches
 are greyed out and marked **lecture seule**.
 
-## Cards
-
-Apps grouped by category (the label `power.arcanexus.com/category` on the Application), namespace or
-cluster, one column on phones and up to four on wide screens. Each card has its switch, its reserved memory
-and CPU, its pods (ready / expected), its running jobs, and icon links to Argo CD and to the app itself.
-
 ## Turning an app off
 
 The switch asks first, in full sentences: what goes to 0, what it frees, and that no data is deleted. The
@@ -38,20 +38,6 @@ button names the app. A stop that an operator recipe blocks (a running job) is d
 ![Stop confirmation](images/confirm.png)
 
 Starting needs no confirmation: the switch starts the app at once.
-
-## Table
-
-One row per app, sorted by reserved memory; every column sorts, and the state, namespace and kind filters
-narrow the list.
-
-![Table view](images/table.png)
-
-## Nodes
-
-One bar per node, split into apps by reserved memory (hatched: pods of no app). A node over 80 % of its
-allocatable CPU or memory is marked **chargé**. Clicking a block opens the app.
-
-![Nodes view](images/nodes.png)
 
 ## Detail panel
 
