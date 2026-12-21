@@ -30,6 +30,7 @@ spec:
         - .metadata.annotations["power.arcanexus.com/error"]
         - .metadata.annotations["power.arcanexus.com/autosync"]
         - .metadata.annotations["power.arcanexus.com/requests"]
+        - .metadata.annotations["power.arcanexus.com/synced"]
   syncPolicy:
     automated:
       prune: true

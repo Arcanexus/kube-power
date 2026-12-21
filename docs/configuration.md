@@ -16,7 +16,7 @@ protectedNamespaces: []        # apps with a resource in these namespaces get no
 operators: {}                  # operator recipes by Application name, see below
 timeouts:
   stop: 5m                     # until the last pod of the app is gone, then the app is in error
-  start: 10m                   # until the Application is Synced and Healthy, then the app is in error
+  start: 10m                   # until Healthy (and Synced if it was at stop), then the app is in error
 historySize: 100               # actions kept in the kube-power-history ConfigMap
 clusters:
   inCluster: true              # the cluster kube-power runs in

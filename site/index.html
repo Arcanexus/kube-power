@@ -139,7 +139,7 @@
             <li><b>Pause.</b> kube-power turns the app's Argo CD auto-sync off, and notes that it did.</li>
             <li><b>Save.</b> Each workload keeps its replicas (or its <code>suspend</code>) in a <code>power.arcanexus.com/*</code> annotation.</li>
             <li><b>Scale.</b> Everything goes to 0 and kube-power waits for the last pod to go.</li>
-            <li><b>Restore.</b> On start, the saved values come back, auto-sync is turned on again, and the app is on once Argo CD shows it Synced and Healthy.</li>
+            <li><b>Restore.</b> On start, the saved values come back, auto-sync is turned on again, and the app is on once Argo CD shows it Healthy, and Synced again if it was.</li>
           </ol>
         </div>
         <figure class="phone">

@@ -24,7 +24,8 @@ All notable changes to this project are documented here. The format follows
 - Executor that runs these plans without deleting anything: auto-sync paused with
   `spec.syncPolicy.automated.enabled: false` (and only turned back on if kube-power paused it), the live
   replicas saved in `power.arcanexus.com/replicas` before scaling (never overwritten on a retry), states
-  `stopping`, `off`, `starting`, `error` on the Application, timeouts of 5 min (stop) and 10 min (start).
+  `stopping`, `off`, `starting`, `error` on the Application, start done when Healthy (and Synced only if the app
+  was Synced at stop, `power.arcanexus.com/synced`), timeouts of 5 min (stop) and 10 min (start).
 - Live state of the apps of every cluster: Applications, Deployments, StatefulSets and CronJobs watched
   (reopened with a backoff of 1 s to 30 s, an unreachable cluster shown without blocking the others), pods
   read every 30 s; state changes pushed to subscribers filtered by the clusters they may see; an app left

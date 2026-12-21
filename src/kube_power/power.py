@@ -120,10 +120,15 @@ class PowerExecutor:
     # --- Application ------------------------------------------------------------------------------
     def _annotate_app(self, app: App, step: Step, user: str, freed: tuple[float, int] | None) -> None:
         annotations: dict[str, str | None] = {ann.STATE: str(step.value), ann.BY: user, ann.AT: self.now(), ann.ERROR: None}
-        if freed is not None:
-            current = (self.ops.get_application(app.name).get("metadata") or {}).get("annotations") or {}
-            if ann.REQUESTS not in current:  # a retry keeps the first value: the pods are gone by then
+        if step.value == AppState.STOPPING.value:
+            application = self.ops.get_application(app.name)
+            current = (application.get("metadata") or {}).get("annotations") or {}
+            # a retry keeps the first values: by then the pods are gone and the paused app may have drifted
+            if freed is not None and ann.REQUESTS not in current:
                 annotations[ann.REQUESTS] = requests_annotation(*freed)
+            if ann.SYNCED not in current:
+                sync = ((application.get("status") or {}).get("sync") or {}).get("status")
+                annotations[ann.SYNCED] = "true" if sync == "Synced" else "false"
         self.ops.patch_application(app.name, {"metadata": {"annotations": annotations}})
 
     def _set_error(self, app: App, message: str) -> None:
@@ -208,7 +213,9 @@ class PowerExecutor:
         status = application.get("status") or {}
         waiting = []
         sync, health = (status.get("sync") or {}).get("status"), (status.get("health") or {}).get("status")
-        if sync != "Synced" or health != "Healthy":
+        # Synced only if it was Synced at stop (ann.SYNCED): an app always OutOfSync only needs to be Healthy
+        need_sync = ((application.get("metadata") or {}).get("annotations") or {}).get(ann.SYNCED) != "false"
+        if (need_sync and sync != "Synced") or health != "Healthy":
             waiting.append(f"Application {sync or 'Unknown'}/{health or 'Unknown'}")
         for w, replicas in restored:
             live = self.ops.get_workload(w.kind, w.namespace, w.name)

@@ -152,6 +152,33 @@ async def test_start_timeout_keeps_autosync_enabled(ops, clock):
     assert "Synced and Healthy" in application["metadata"]["annotations"][ann.ERROR]
 
 
+async def test_an_app_never_synced_starts_when_healthy(ops, clock):
+    """OutOfSync at stop (a mutating webhook, a manual sync): Synced is not required at start."""
+    _setup(ops)
+    ops.out_of_sync = True
+    assert await _stop(ops, clock) == AppState.OFF
+    assert ops.applications["immich"]["metadata"]["annotations"][ann.SYNCED] == "false"
+    assert await _start(ops, clock) == AppState.ON
+    assert ann.SYNCED not in ops.applications["immich"]["metadata"]["annotations"]
+
+
+async def test_an_app_synced_at_stop_must_be_synced_again(ops, clock):
+    _setup(ops)
+    assert await _stop(ops, clock) == AppState.OFF
+    assert ops.applications["immich"]["metadata"]["annotations"][ann.SYNCED] == "true"
+    ops.out_of_sync = True
+    assert await _start(ops, clock) == AppState.ERROR
+    assert "OutOfSync" in ops.applications["immich"]["metadata"]["annotations"][ann.ERROR]
+
+
+async def test_a_retried_stop_keeps_the_first_sync_status(ops, clock):
+    _setup(ops)
+    ops.applications["immich"]["metadata"]["annotations"][ann.SYNCED] = "true"
+    ops.out_of_sync = True  # paused by the first attempt, the app may drift
+    assert await _stop(ops, clock) == AppState.OFF
+    assert ops.applications["immich"]["metadata"]["annotations"][ann.SYNCED] == "true"
+
+
 async def test_start_waits_for_ready_replicas(ops, clock):
     _setup(ops)
     await _stop(ops, clock)

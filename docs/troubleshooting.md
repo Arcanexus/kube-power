@@ -10,7 +10,7 @@ The card says why (`power.arcanexus.com/error` on the Application). The usual ca
 
 - **Stop timed out** (`timeouts.stop`, 5 min): a pod would not go, often a finalizer or a PodDisruptionBudget.
   The workloads are at 0 and auto-sync is still paused; stop again once the pod is gone.
-- **Start timed out** (`timeouts.start`, 10 min): the Application never became Synced and Healthy. The
+- **Start timed out** (`timeouts.start`, 10 min): the Application never became Healthy (or Synced, when it was Synced at stop). The
   replicas were restored and auto-sync is on again; look at the app in Argo CD.
 
 Stop or start again: every step can be replayed, the saved replicas are never overwritten.

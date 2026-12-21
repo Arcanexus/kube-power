@@ -22,7 +22,7 @@ Each state has an icon and a word, never only a colour, and every change is anno
 | on | allumée | running as Argo CD deploys it |
 | stopping | extinction… | auto-sync paused, workloads going to 0 |
 | off | éteinte | everything at 0, data kept; shows what it frees |
-| starting | démarrage… | saved replicas restored, waiting for Synced and Healthy |
+| starting | démarrage… | saved replicas restored, waiting for Healthy (and Synced if it was at stop) |
 | error | erreur | the action failed, with the reason; stop or start again |
 | interrupted | interrompue | kube-power restarted in the middle of an action: **Reprendre** finishes it |
 
