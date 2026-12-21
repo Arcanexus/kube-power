@@ -67,6 +67,17 @@ def test_view_switch_links():
         assert 'data-app="k3s/immich"' in page and 'data-app="lab/web"' not in page
 
 
+def test_a_protected_app_that_is_off_keeps_its_switch_to_start():
+    sources = _sources()
+    sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations={ann.STATE: "off"})
+    settings = _settings()
+    settings.protected.append("immich")
+    c, _ = _client(settings, sources)
+    with c:
+        immich = _card(c.get("/cards").text, "k3s/immich")
+        assert 'aria-label="Allumer immich"' in immich and "Protégée" not in immich
+
+
 def test_protected_card_has_no_switch():
     c, _ = _client(_settings())
     with c:

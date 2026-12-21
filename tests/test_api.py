@@ -214,6 +214,37 @@ def test_stop_refused_when_jobs_cannot_be_checked():
     assert HoldExecutor.runs == []
 
 
+def test_an_app_off_that_became_protected_can_start():
+    off = {ann.STATE: "off", ann.BY: "alex"}
+    sources = _sources()
+    sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations=off)
+    settings = _settings()
+    settings.protected.append("immich")
+    c, _ = _client(settings, sources)
+    with c:
+        assert c.post("/api/clusters/k3s/apps/immich/stop").status_code == 409
+        r = c.post("/api/clusters/k3s/apps/immich/start")
+        assert r.status_code == 202 and r.json() == {"state": "starting"}
+    sources["k3s"].objects["Application"][0] = _app("immich", "immich")
+    c, _ = _client(settings, sources)
+    with c:
+        assert c.post("/api/clusters/k3s/apps/immich/start").status_code == 409  # on: nothing to start
+
+
+def test_start_waits_for_every_workload_kind():
+    """Until the workloads are listed, the saved values are unknown: a start would restore nothing."""
+    off = {ann.STATE: "off", ann.BY: "alex"}
+    sources = _sources()
+    sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations=off)
+    c, cache = _client(_settings(), sources)
+    with c:
+        cache.stores["k3s"].listed_kinds.discard("Deployment")
+        r = c.post("/api/clusters/k3s/apps/immich/start")
+        assert r.status_code == 409 and "not read yet" in r.json()["error"]
+        assert c.get("/readyz").status_code == 503
+    assert HoldExecutor.runs == []
+
+
 def test_double_stop_409():
     c, cache = _client(_settings())
     with c:
@@ -334,7 +365,7 @@ def test_probes():
     with c:
         assert c.get("/healthz").json() == {"status": "ok"}
         assert c.get("/readyz").status_code == 200
-        cache.stores["lab"].listed = False
+        cache.stores["lab"].listed_kinds.clear()
         r = c.get("/readyz")
         assert r.status_code == 503 and r.json() == {"ready": False}
 

@@ -309,6 +309,9 @@ class Settings:
     logs: LogsSettings = field(default_factory=LogsSettings)
     # Names of Applications that never get a switch, added to argocd and kube-power.
     protected: list[str] = field(default_factory=list)
+    # Namespaces whose apps never get a switch, whatever their Application is called: Argo CD's namespaces
+    # and kube-power's own are always added.
+    protected_namespaces: list[str] = field(default_factory=list)
     # Operator recipes, by Application name.
     operators: dict[str, OperatorRecipe] = field(default_factory=dict)
     timeouts: Timeouts = field(default_factory=Timeouts)
@@ -356,6 +359,9 @@ def load_settings(path: str | None = None) -> Settings:
     if not oidc.client_id and oidc.client_id_env:
         oidc.client_id = os.environ.get(oidc.client_id_env, "").strip()
     settings.protected = list(dict.fromkeys([*DEFAULT_PROTECTED, *settings.protected]))
+    clusters = settings.clusters
+    argocd = [clusters.argocd.namespace, *(o.argocd.namespace for o in clusters.overrides.values())]
+    settings.protected_namespaces = list(dict.fromkeys([*argocd, *settings.protected_namespaces]))
     check_operators(settings.operators)
     check_limits(settings)
     check_auth(settings.auth)

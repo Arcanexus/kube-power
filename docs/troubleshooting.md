@@ -1,0 +1,56 @@
+# Troubleshooting
+
+kube-power logs one JSON line per event (`kubectl -n kube-power logs deploy/kube-power`); each stop and
+start has a line with `"event": "power"`. The history icon of the UI, the `kube-power-history` ConfigMap and
+the Events of the Application (`kubectl -n argocd describe application <app>`) tell the same story.
+
+## An app is in error
+
+The card says why (`power.arcanexus.com/error` on the Application). The usual causes:
+
+- **Stop timed out** (`timeouts.stop`, 5 min): a pod would not go, often a finalizer or a PodDisruptionBudget.
+  The workloads are at 0 and auto-sync is still paused; stop again once the pod is gone.
+- **Start timed out** (`timeouts.start`, 10 min): the Application never became Healthy (or Synced, when it was Synced at stop). The
+  replicas were restored and auto-sync is on again; look at the app in Argo CD.
+
+Stop or start again: every step can be replayed, the saved replicas are never overwritten.
+
+## An app is "interrompue"
+
+kube-power restarted in the middle of an action. Open it and click **Reprendre**: the action is finished
+from where it was.
+
+## Argo CD started the app again by itself
+
+- Argo CD is older than 3.1 and ignores `spec.syncPolicy.automated.enabled: false`: upgrade Argo CD.
+- An app of apps re-applied the child: add the [app of apps](recipes.md#app-of-apps) `ignoreDifferences`
+  with `RespectIgnoreDifferences=true` to the parent.
+- Someone synced the app by hand in Argo CD: a manual sync puts the manifests back; a workload without
+  `replicas` in git stays at 0.
+
+## An app has no switch
+
+Its tooltip says why: protected (`argocd`, `kube-power`, `config.protected`), or it has a DaemonSet or an
+HPA, which kube-power cannot stop cleanly.
+
+## The stop button is disabled
+
+An operator recipe found a running job (`blockIfPods`): wait for it to end.
+
+## A cluster is shown in red
+
+kube-power cannot reach it: the card says the error. Check the cluster Secret and that
+`deploy/remote-cluster-rbac.yaml` is applied there ([clusters](clusters.md)). The other clusters keep working.
+
+## No CPU or memory use
+
+The current use comes from metrics-server, the 7-day peaks from Prometheus (`clusters.prometheus.url`).
+Without them, the cards show requests and limits only.
+
+## The admin password
+
+```sh
+kubectl -n kube-power get secret kube-power-auth -o jsonpath='{.data.admin\.password}' | base64 -d; echo
+```
+
+Delete nothing to reset it: set a new `admin.password` in the Secret and restart the pod.

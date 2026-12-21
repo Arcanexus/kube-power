@@ -11,10 +11,12 @@ kube-power has no `/api/summary`).
 logs:
   level: INFO                  # DEBUG, INFO, WARNING, ERROR (or $KUBE_POWER_LOG_LEVEL); lines are JSON
 protected: []                  # Applications that never get a switch, added to argocd and kube-power
+protectedNamespaces: []        # apps with a resource in these namespaces get no switch; Argo CD's
+                               # namespaces (clusters.argocd) and kube-power's own are always added
 operators: {}                  # operator recipes by Application name, see below
 timeouts:
   stop: 5m                     # until the last pod of the app is gone, then the app is in error
-  start: 10m                   # until the Application is Synced and Healthy, then the app is in error
+  start: 10m                   # until Healthy (and Synced if it was at stop), then the app is in error
 historySize: 100               # actions kept in the kube-power-history ConfigMap
 clusters:
   inCluster: true              # the cluster kube-power runs in

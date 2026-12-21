@@ -24,6 +24,14 @@ def test_build_without_cluster():
     assert TestClient(built.metrics).get("/metrics").status_code == 200
 
 
+def test_own_namespace_is_protected(monkeypatch):
+    monkeypatch.setenv("KUBE_POWER_NAMESPACE", "power")
+    settings = Settings()
+    settings.protected_namespaces = ["argocd"]
+    main.build(settings, LocalRegistry())
+    assert settings.protected_namespaces == ["argocd", "power"]
+
+
 def test_serve_runs_both_ports_and_the_auth_secret(monkeypatch, tmp_path):
     served, secrets = [], []
 

@@ -43,6 +43,8 @@ def build(settings: Settings, registry: ClusterRegistry | None = None) -> Built:
     local = registry.local_client()
     core = client.CoreV1Api(local) if local is not None else None
     namespace = os.environ.get("KUBE_POWER_NAMESPACE") or current_namespace()
+    # kube-power never stops itself, whatever its Application is called
+    settings.protected_namespaces = list(dict.fromkeys([*settings.protected_namespaces, namespace]))
     history = History(core, namespace, settings.history_size) if core is not None else None
     auth = Authenticator(settings.auth) if settings.auth.enabled else None
     app = create_app(settings, cache, history, auth=auth)

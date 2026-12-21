@@ -9,9 +9,10 @@
 
 {# The switch of an app, or why it has none. #}
 {% macro switch(app) -%}
-{% if app.kind == "protected" %}
+{# an app that is off keeps its switch to start, even if it became protected or unstoppable since #}
+{% if app.kind == "protected" and app.state != "off" %}
 <span class="no-switch" title="Protégée : kube-power ne l'éteint jamais">{{ icon("lock") }}<span>Protégée</span></span>
-{% elif app.kind == "unstoppable" %}
+{% elif app.kind == "unstoppable" and app.state != "off" %}
 <span class="no-switch" title="{{ app.reason }}">{{ icon("ban") }}<span>Pas d'interrupteur</span></span>
 {% else %}
 {% set on = app.state != "off" %}

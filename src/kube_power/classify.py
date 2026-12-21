@@ -26,7 +26,7 @@ class Step:
 
 def classify(name: str, resources: list[dict], settings: Settings) -> tuple[AppKind, str]:
     """The kind of an Application from its name and status.resources, with the reason for no switch."""
-    if name in settings.protected:
+    if name in settings.protected or any(r.get("namespace") in settings.protected_namespaces for r in resources):
         return AppKind.PROTECTED, "protected"
     kinds = {r.get("kind") for r in resources}
     for kind, reason in UNSTOPPABLE.items():
@@ -92,8 +92,8 @@ def _restore(workload: Workload) -> Step | None:
 def start_plan(app: App, recipe: OperatorRecipe | None) -> list[Step]:
     """Annotate, put the saved values back (StatefulSets first, then Deployments, then the operator, then the
     CronJobs), resume auto-sync, wait for Synced and Healthy, then remove the Application's annotations.
-    A workload without a saved value is left as it is: Argo CD syncs it."""
-    _check_switch(app)
+    A workload without a saved value is left as it is: Argo CD syncs it. No switch check: an app stopped
+    before it became protected or unstoppable must still come back (the API only starts an app not on)."""
     operators = operator_of(app, recipe) if recipe is not None else []
     others = [w for w in app.workloads if w not in operators]
     ordered = [*_by_kind(others, "StatefulSet", "Deployment"), *operators, *_by_kind(others, SUSPENDED_KIND)]

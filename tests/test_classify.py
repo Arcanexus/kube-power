@@ -139,11 +139,28 @@ def test_simple_start_statefulsets_first():
 
 
 @pytest.mark.parametrize("kind", [AppKind.PROTECTED, AppKind.UNSTOPPABLE])
-def test_no_plan_for_apps_without_switch(kind):
+def test_no_stop_plan_for_apps_without_switch(kind):
     with pytest.raises(ValueError, match="no switch"):
         stop_plan(_app([], kind=kind), None)
-    with pytest.raises(ValueError, match="no switch"):
-        start_plan(_app([], kind=kind), None)
+
+
+@pytest.mark.parametrize("kind", [AppKind.PROTECTED, AppKind.UNSTOPPABLE])
+def test_an_app_off_that_lost_its_switch_can_still_start(kind):
+    """Protected or given an HPA after its stop: it must not stay off for good."""
+    web = _w("Deployment", "web", replicas=0, annotations={"power.arcanexus.com/replicas": "2"})
+    steps = start_plan(_app([web], kind=kind, state=AppState.OFF), None)
+    assert Step("scale", web, 2) in steps and steps[-1] == Step("clear_app")
+
+
+def test_apps_in_protected_namespaces_are_protected():
+    """kube-power and Argo CD are protected by where they run, whatever their Application is called."""
+    settings = _settings()
+    settings.protected_namespaces = ["argocd", "kube-power"]
+    argo = [{"kind": "StatefulSet", "namespace": "argocd", "name": "argocd-application-controller", "group": "apps"}]
+    assert classify("argo-cd", argo, settings) == (AppKind.PROTECTED, "protected")
+    power = [{"kind": "Deployment", "namespace": "kube-power", "name": "kube-power", "group": "apps"}]
+    assert classify("kube-power-lab", power, settings) == (AppKind.PROTECTED, "protected")
+    assert classify("immich", _res("Deployment"), settings) == (AppKind.SIMPLE, "")
 
 
 def _pod(ns, labels, phase="Running"):

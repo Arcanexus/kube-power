@@ -18,12 +18,14 @@ All notable changes to this project are documented here. The format follows
   one on another registered cluster (`clusters.argocd.cluster`, Applications filtered by destination).
 - Stop and start plans for simple apps (Deployments, StatefulSets to 0, CronJobs suspended) and
   operator-managed apps (operator first, then everything in its namespaces; databases first on start);
-  protected apps and apps with a DaemonSet or an HPA get no switch; an operator recipe refuses a stop while
+  protected apps (by name, or by a resource in Argo CD's namespace, kube-power's own or
+  `protectedNamespaces`) and apps with a DaemonSet or an HPA get no switch, but one stopped before can still start; an operator recipe refuses a stop while
   a job runs (`blockIfPods`).
 - Executor that runs these plans without deleting anything: auto-sync paused with
   `spec.syncPolicy.automated.enabled: false` (and only turned back on if kube-power paused it), the live
   replicas saved in `power.arcanexus.com/replicas` before scaling (never overwritten on a retry), states
-  `stopping`, `off`, `starting`, `error` on the Application, timeouts of 5 min (stop) and 10 min (start).
+  `stopping`, `off`, `starting`, `error` on the Application, start done when Healthy (and Synced only if the app
+  was Synced at stop, `power.arcanexus.com/synced`), timeouts of 5 min (stop) and 10 min (start).
 - Live state of the apps of every cluster: Applications, Deployments, StatefulSets and CronJobs watched
   (reopened with a backoff of 1 s to 30 s, an unreachable cluster shown without blocking the others), pods
   read every 30 s; state changes pushed to subscribers filtered by the clusters they may see; an app left
@@ -39,7 +41,8 @@ All notable changes to this project are documented here. The format follows
   with a role and an expiration, Basic auth, roles `readonly` and `admin` plus your own with permissions
   (`power`, `profiles`, `logs`, `settings`) and clusters; requests from another site refused.
 - JSON API: apps, clusters, nodes, the plan of an action, stop and start (202, then in the background;
-  409 for a protected or blocked app or an action already running; running jobs read live, 403 for a cluster the role does not
+  409 for a protected or blocked app or an action already running; running jobs read live;
+  a start waits until the workloads of the cluster are listed (their saved values), 403 for a cluster the role does not
   see), history, `/healthz`, `/readyz`, and live states over Server-Sent Events (`/api/events`, a ping
   every 15 s), all filtered by the clusters of the user's roles; each app links to its page in Argo CD.
   An app whose action runs shows `stopping` or `starting` at once, and an interrupted one says which
@@ -49,7 +52,8 @@ All notable changes to this project are documented here. The format follows
   every 30 s and updated in place, a switch per app with a stop confirmation naming the app, a lock for
   protected apps, a detail panel, the history, light and dark themes, a bottom tab bar on phones, icons
   with labels, 44 px targets and reduced motion. Screenshots in `docs/images/` from
-  `.github/scripts/screenshots.py` (demo data, no cluster needed). Docs: `docs/ui.md`.
+  `.github/scripts/screenshots.py` (demo data, no cluster needed). Docs: `docs/ui-cards.md`,
+  `docs/ui-table.md`, `docs/ui-nodes.md`.
 - Entrypoint `python -m kube_power.main`: the UI and API on port 8080, Prometheus metrics on port 9090
   (`kube_power_app_state`, `kube_power_actions_total`, `kube_power_freed_memory_bytes`,
   `kube_power_freed_cpu_cores`, `kube_power_cluster_reachable`; Basic auth when `auth.metricsPublic` is false).
@@ -65,3 +69,8 @@ All notable changes to this project are documented here. The format follows
   `ignoreDifferences` on `/spec/syncPolicy/automated/enabled` (`RespectIgnoreDifferences=true`), a demo app
   whose Deployment has no `replicas` in git plus a CronJob, and a fake operator recreating its worker; each is
   stopped and started through the API, auto-sync stays paused for 120 s, and the replicas come back.
+- Documentation: quick start, installation, upgrading, permissions, security, troubleshooting and development
+  pages, the UI page split into one page per view; the GitHub wiki generated from `docs/` on every merge to
+  main (`.github/scripts/docs_to_wiki.py`, a page missing from its list fails the tests), and the product
+  website `site/` on GitHub Pages with the screenshots of `docs/images/`. README with features, screenshots
+  and quick start.

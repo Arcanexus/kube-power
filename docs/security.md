@@ -1,0 +1,33 @@
+# Security
+
+kube-power can make apps unavailable: who may use it, and what it can touch, matter.
+
+## What it can and cannot do
+
+- It never deletes anything and never creates a workload: see [permissions](permissions.md). Data (PVCs,
+  databases), Secrets, Services and Ingresses are never changed.
+- What everything depends on is protected: `argocd` and `kube-power` always, plus the apps of
+  `config.protected`. A protected app has no switch and the API refuses it (409).
+- An app with a DaemonSet or an HPA gets no switch, and an operator recipe refuses a stop while a job runs
+  (`blockIfPods`).
+- It only turns back on the auto-sync it paused itself (`power.arcanexus.com/autosync`).
+
+## Who may do what
+
+- Login is on with the chart. Only roles with the `power` permission may stop and start; a role can be
+  limited to some clusters, and a user never sees the apps of the others, in the UI, the API or the live
+  events ([roles](rbac.md)).
+- Requests that change something are refused when they come from another site (`Sec-Fetch-Site`, else
+  `Origin`); sessions are signed cookies, `HttpOnly`, `SameSite=Lax`, `Secure` behind HTTPS.
+- Every action is in the history with the user, as an Event on the Application and in the logs.
+
+## The pod
+
+Non-root (65532), read-only root filesystem with only an emptyDir `/tmp`, no capability, `RuntimeDefault`
+seccomp. With `networkPolicy.enabled`, only the ingress controller's namespace reaches the web port, only
+Prometheus's namespace reaches the metrics port (9090, never on the ingress), and the pod may only reach
+DNS and the ports of `networkPolicy.egress`.
+
+## Reporting a vulnerability
+
+See [SECURITY.md](../SECURITY.md).

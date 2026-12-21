@@ -196,3 +196,11 @@ def test_api_key_expiry_formats():
 
 def test_check_auth_ok():
     check_auth(AuthSettings(enabled=True))
+
+
+def test_argocd_namespaces_are_protected(tmp_path):
+    data = {"clusters": {"argocd": {"namespace": "gitops"}, "overrides": {"lab": {"argocd": {"namespace": "argo"}}}}}
+    settings = load_settings(_write(tmp_path, data))
+    assert settings.protected_namespaces == ["gitops", "argo"]
+    data = {"protectedNamespaces": ["vault"]}
+    assert load_settings(_write(tmp_path, data)).protected_namespaces == ["argocd", "vault"]

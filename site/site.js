@@ -1,0 +1,67 @@
+// kube-power product site: menu, screenshot tour, copy button, latest release (adapted from kube-tower's)
+(function () {
+  "use strict";
+
+  // Phone menu
+  var menu = document.querySelector(".menu");
+  var links = document.getElementById("nav-links");
+  menu.addEventListener("click", function () {
+    var open = links.classList.toggle("open");
+    menu.setAttribute("aria-expanded", String(open));
+  });
+  links.addEventListener("click", function (e) {
+    if (e.target.closest("a")) { links.classList.remove("open"); menu.setAttribute("aria-expanded", "false"); }
+  });
+
+  // Screenshot tour
+  var captions = {
+    "cards": "Cards, the default view: the apps grouped by category, namespace or cluster, each with its switch, its reserved memory and CPU, its pods and its links to Argo CD and to the app.",
+    "table": "Table: one row per app, sorted by reserved memory, every column sortable, filters by state, namespace and kind.",
+    "nodes": "Nodes: one bar per node split into apps by reserved memory, busy nodes marked, so you see which app to turn off to make room.",
+    "detail": "App details: state, links, requests, limits, current use and 7-day peak, what goes to 0, its pods and its last actions.",
+    "confirm": "The stop asks first, in full sentences: what goes to 0, what it frees, and that no data is deleted.",
+    "dark": "A dark theme, chosen by your system or by you."
+  };
+  var img = document.getElementById("tour-img");
+  var caption = document.getElementById("tour-caption");
+  var tabs = document.querySelectorAll(".tabs [data-shot]");
+  function show(tab) {
+    var name = tab.getAttribute("data-shot");
+    tabs.forEach(function (t) { t.setAttribute("aria-selected", String(t === tab)); });
+    img.classList.add("fading");
+    var next = new Image();
+    next.onload = next.onerror = function () {
+      img.src = next.src;
+      img.width = (next.naturalWidth || 2560) / 2;
+      img.height = (next.naturalHeight || 1800) / 2;
+      img.classList.remove("fading");
+    };
+    next.src = "images/" + name + ".png";
+    img.alt = captions[name];
+    caption.textContent = captions[name];
+  }
+  tabs.forEach(function (t) { t.addEventListener("click", function () { show(t); }); });
+  caption.textContent = captions.cards;
+  img.alt = captions.cards;
+
+  // Copy the quick start commands
+  var copy = document.querySelector(".copy");
+  copy.addEventListener("click", function () {
+    var text = document.querySelector(".code pre").innerText;
+    var label = copy.querySelector("span");
+    navigator.clipboard.writeText(text).then(function () {
+      label.textContent = "Copied";
+      setTimeout(function () { label.textContent = "Copy"; }, 1800);
+    });
+  });
+
+  // Latest release in the hero pill (all releases may be pre-releases: take the newest one)
+  fetch("https://api.github.com/repos/Arcanexus/kube-power/releases?per_page=1")
+    .then(function (r) { return r.ok ? r.json() : []; })
+    .then(function (list) {
+      if (!list.length) { return; }
+      document.querySelector("[data-release-text]").textContent = list[0].tag_name + " is out · Apache-2.0";
+      document.querySelector("[data-release]").href = list[0].html_url;
+    })
+    .catch(function () { /* keep the static text */ });
+})();

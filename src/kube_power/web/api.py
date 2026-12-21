@@ -153,12 +153,15 @@ async def _job_pods(request: Request, app: App, recipe: OperatorRecipe | None) -
 async def _plan(request: Request, app: App, action: str) -> tuple[list[Step], list[str]]:
     """The steps of the action and why it is refused now (empty: allowed)."""
     cache, settings = _cache(request), request.app.state.settings
-    if not app.switchable:
+    # an app that is not on may always start (it may have become protected or unstoppable since its stop)
+    if not app.switchable and (action == "stop" or app.state == AppState.ON):
         return [], [f"{app.name} has no switch ({app.kind.value}: {app.reason})"]
     if (app.cluster, app.name) in cache.running:
         return [], ["an action is already running"]
     recipe = settings.operators.get(app.name)
     if action != "stop":
+        if not cache.listed(app.cluster):
+            return [], ["the workloads of the cluster are not read yet: their saved values are unknown"]
         return start_plan(app, recipe), []
     try:
         pods = await _job_pods(request, app, recipe)

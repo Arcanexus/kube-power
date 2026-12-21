@@ -32,6 +32,9 @@ config:
   #  - cert-manager
   #  - longhorn
   #  - kube-prometheus-stack
+  # Apps with a resource in these namespaces get no switch, whatever their name; Argo CD's namespace and
+  # kube-power's own are always added
+  protectedNamespaces: []
   # Operator recipes, by Application name (see docs/recipes.md)
   operators: {}
   #  awx:

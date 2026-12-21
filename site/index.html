@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>kube-power · Turn Argo CD apps off and on to free your Kubernetes clusters</title>
+  <meta name="description" content="kube-power turns Argo CD applications off and on, by hand, to free CPU and memory on your Kubernetes clusters, without fighting Argo CD and without ever deleting data.">
+  <meta name="theme-color" content="#0b1424">
+  <link rel="icon" href="images/logo.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://arcanexus.github.io/kube-power/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="kube-power">
+  <meta property="og:description" content="A switch for every Argo CD app: free CPU and memory, keep every byte of data.">
+  <meta property="og:url" content="https://arcanexus.github.io/kube-power/">
+  <meta property="og:image" content="https://arcanexus.github.io/kube-power/images/cards.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="./"><img src="images/logo.svg" alt="" width="32" height="32"> kube-power</a>
+      <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav-links"><svg><use href="icons.svg#i-menu"/></svg></button>
+      <nav id="nav-links" class="links">
+        <a href="#features">Features</a>
+        <a href="#tour">Tour</a>
+        <a href="#start">Get started</a>
+        <a href="https://github.com/Arcanexus/kube-power/wiki">Docs</a>
+        <a class="gh" href="https://github.com/Arcanexus/kube-power"><svg><use href="icons.svg#i-github"/></svg> GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-in">
+        <a class="pill" href="https://github.com/Arcanexus/kube-power/releases" data-release>
+          <span class="dot"></span> <span data-release-text>Open source · Apache-2.0</span>
+        </a>
+        <h1>A switch for every Argo CD app<br><span>free the room, keep the data.</span></h1>
+        <p class="lead">kube-power turns the apps you do not need right now off, by hand, to free CPU and memory
+          on your clusters, and turns them back on in one click, exactly as they were. It pauses Argo CD's
+          auto-sync instead of fighting it, and it never deletes anything.</p>
+        <div class="cta">
+          <a class="btn primary" href="#start">Get started</a>
+          <a class="btn ghost" href="https://github.com/Arcanexus/kube-power"><svg><use href="icons.svg#i-github"/></svg> Star on GitHub</a>
+        </div>
+        <ul class="facts">
+          <li><svg><use href="icons.svg#i-power"/></svg> One switch per app</li>
+          <li><svg><use href="icons.svg#i-argo"/></svg> Argo CD aware</li>
+          <li><svg><use href="icons.svg#i-shield"/></svg> Never deletes</li>
+          <li><svg><use href="icons.svg#i-database"/></svg> No database</li>
+        </ul>
+        <figure class="shot hero-shot">
+          <div class="bar"><i></i><i></i><i></i></div>
+          <img src="images/cards.png" alt="The Cards view of kube-power: one card per app, grouped by category, each with its switch, its reserved memory and CPU and its pods" width="1280" height="900">
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="wrap">
+        <p class="kicker">Features</p>
+        <h2>Off when you do not need it, back on exactly as it was</h2>
+        <p class="sub">A lab, a staging environment or a tool used once a week keeps its CPU and memory requests all the time. kube-power gives that room back, and takes nothing else.</p>
+        <div class="grid">
+          <article class="card">
+            <svg><use href="icons.svg#i-power"/></svg>
+            <h3>One switch per app</h3>
+            <p>Every Argo CD Application gets a switch. Off: its Deployments and StatefulSets go to 0 and its CronJobs are suspended. On: the replicas come back, even those no manifest says.</p>
+          </article>
+          <article class="card">
+            <svg><use href="icons.svg#i-argo"/></svg>
+            <h3>Argo CD stays in charge</h3>
+            <p>kube-power pauses the app's auto-sync with <code>automated.enabled: false</code>, so self-heal does not undo the stop, and turns it back on after the start. No Application to change in git.</p>
+          </article>
+          <article class="card">
+            <svg><use href="icons.svg#i-shield"/></svg>
+            <h3>Nothing is ever deleted</h3>
+            <p>No <code>delete</code> verb, no <code>create</code> on workloads: PVCs, databases, Secrets, Services and Ingresses are left exactly where they are.</p>
+          </article>
+          <article class="card">
+            <svg><use href="icons.svg#i-lock"/></svg>
+            <h3>What everything needs stays on</h3>
+            <p>Argo CD, kube-power and the apps you list (identity provider, ingress, external-secrets, storage) are protected. Apps with a DaemonSet or an HPA get no switch.</p>
+          </article>
+          <article class="card">
+            <svg><use href="icons.svg#i-jobs"/></svg>
+            <h3>Operators handled</h3>
+            <p>An operator recipe stops the operator first, then what it created; it starts databases first, and refuses a stop while a job runs.</p>
+          </article>
+          <article class="card">
+            <svg><use href="icons.svg#i-memory"/></svg>
+            <h3>See what it frees</h3>
+            <p>Requests, limits, current use and 7-day peaks per app, and a Nodes view showing which app fills which node.</p>
+          </article>
+          <article class="card">
+            <svg><use href="icons.svg#i-server"/></svg>
+            <h3>All your clusters</h3>
+            <p>The cluster it runs in and any cluster registered with a Secret, with their own Argo CD or a central one.</p>
+          </article>
+          <article class="card">
+            <svg><use href="icons.svg#i-user"/></svg>
+            <h3>Who did what</h3>
+            <p>Login, SSO and API keys, roles limited to some clusters, and every action in the history, as an Event and in the logs.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="tour" class="section alt">
+      <div class="wrap">
+        <p class="kicker">Tour</p>
+        <h2>Three views of the same apps</h2>
+        <div class="tabs" role="tablist" aria-label="Screenshots">
+          <button role="tab" aria-selected="true" data-shot="cards">Cards</button>
+          <button role="tab" aria-selected="false" data-shot="table">Table</button>
+          <button role="tab" aria-selected="false" data-shot="nodes">Nodes</button>
+          <button role="tab" aria-selected="false" data-shot="detail">App details</button>
+          <button role="tab" aria-selected="false" data-shot="confirm">Stop confirmation</button>
+          <button role="tab" aria-selected="false" data-shot="dark">Dark theme</button>
+        </div>
+        <figure class="shot tour-shot">
+          <div class="bar"><i></i><i></i><i></i></div>
+          <img id="tour-img" src="images/cards.png" alt="" width="1280" height="900">
+        </figure>
+        <p id="tour-caption" class="caption" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap how">
+        <div>
+          <p class="kicker">How it works</p>
+          <h2>Off and on, step by step</h2>
+          <ol class="steps">
+            <li><b>Pause.</b> kube-power turns the app's Argo CD auto-sync off, and notes that it did.</li>
+            <li><b>Save.</b> Each workload keeps its replicas (or its <code>suspend</code>) in a <code>power.arcanexus.com/*</code> annotation.</li>
+            <li><b>Scale.</b> Everything goes to 0 and kube-power waits for the last pod to go.</li>
+            <li><b>Restore.</b> On start, the saved values come back, auto-sync is turned on again, and the app is on once Argo CD shows it Healthy, and Synced again if it was.</li>
+          </ol>
+        </div>
+        <figure class="phone">
+          <img src="images/phone.png" alt="kube-power on a phone, with the tab bar at the bottom" width="390" height="844">
+        </figure>
+      </div>
+    </section>
+
+    <section id="start" class="section">
+      <div class="wrap">
+        <p class="kicker">Get started</p>
+        <h2>Running in five minutes</h2>
+        <p class="sub">One Helm chart, one small pod. Argo CD 3.1 or later.</p>
+        <div class="code">
+          <button class="copy" type="button" aria-label="Copy the commands"><svg><use href="icons.svg#i-clipboard-check"/></svg> <span>Copy</span></button>
+<pre><code><span class="c"># Install the chart</span>
+helm install kube-power oci://ghcr.io/arcanexus/charts/kube-power \
+  --namespace kube-power --create-namespace
+
+<span class="c"># Open the UI on http://localhost:8080</span>
+kubectl -n kube-power port-forward svc/kube-power 8080:80
+
+<span class="c"># Password of the admin account, generated at the first start</span>
+kubectl -n kube-power get secret kube-power-auth \
+  -o jsonpath='{.data.admin\.password}' | base64 -d; echo</code></pre>
+        </div>
+        <div class="grid links-grid">
+          <a class="card link" href="https://github.com/Arcanexus/kube-power/wiki">
+            <svg><use href="icons.svg#i-info"/></svg>
+            <h3>Documentation</h3>
+            <p>Installation, clusters, stop and start recipes, authentication, API.</p>
+          </a>
+          <a class="card link" href="https://github.com/Arcanexus/kube-power/releases">
+            <svg><use href="icons.svg#i-box"/></svg>
+            <h3>Releases</h3>
+            <p>Changelog of every version, the image and the chart.</p>
+          </a>
+          <a class="card link" href="https://github.com/Arcanexus/kube-power/pkgs/container/kube-power">
+            <svg><use href="icons.svg#i-server"/></svg>
+            <h3>Container image</h3>
+            <p><code>ghcr.io/arcanexus/kube-power</code></p>
+          </a>
+          <a class="card link" href="https://github.com/Arcanexus/kube-power/issues">
+            <svg><use href="icons.svg#i-git"/></svg>
+            <h3>Issues and ideas</h3>
+            <p>Report a bug, ask for a feature, contribute.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <span><img src="images/logo.svg" alt="" width="20" height="20"> kube-power, by Arcanexus</span>
+      <span><a href="https://github.com/Arcanexus/kube-power/blob/main/LICENSE">Apache-2.0</a> · Icons by <a href="https://lucide.dev">Lucide</a></span>
+    </div>
+  </footer>
+
+  <script src="site.js"></script>
+</body>
+</html>

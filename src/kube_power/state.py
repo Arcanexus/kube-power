@@ -148,7 +148,12 @@ class ClusterStore:
     peaks: dict[str, tuple[float | None, int | None]] = field(default_factory=dict)  # Prometheus, by app
     reachable: bool = False
     error: str = "not read yet"
-    listed: bool = False  # had one successful list of its Applications
+    listed_kinds: set[str] = field(default_factory=set)  # kinds with one successful list
+
+    @property
+    def listed(self) -> bool:
+        """Every kind listed once: the Applications and the workloads that carry the saved values."""
+        return self.listed_kinds >= set(KINDS)
 
 
 def _key(obj: dict) -> tuple[str, str]:
@@ -230,12 +235,16 @@ class StateCache:
         store = self.stores.get(cluster)
         return next((o for (_, n), o in store.objects["Application"].items() if n == name), None) if store else None
 
+    def listed(self, cluster: str) -> bool:
+        store = self.stores.get(cluster)
+        return store is not None and store.listed
+
     def reachable(self, cluster: str) -> tuple[bool, str]:
         store = self.stores[cluster]
         return store.reachable, "" if store.reachable else store.error
 
     def ready(self) -> bool:
-        """Every cluster had one successful list of its Applications."""
+        """Every cluster had one successful list of its Applications and workloads."""
         return bool(self.stores) and all(s.listed for s in self.stores.values())
 
     def ops(self, cluster: str) -> KubeOps:
@@ -252,8 +261,8 @@ class StateCache:
         store = self.stores[cluster]
         if kind == "Application":
             items = [i for i in items if self.selectors[cluster](i)]
-            store.listed = True
         store.objects[kind] = {_key(i): i for i in items}
+        store.listed_kinds.add(kind)
         store.reachable, store.error = True, ""
         self._rebuild(cluster)
 

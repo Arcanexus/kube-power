@@ -32,6 +32,7 @@ class FakeOps:
         self.calls: list[tuple] = []
         self.stuck_pods = False  # pods never go away
         self.healthy = True  # Applications report Synced and Healthy
+        self.out_of_sync = False  # Applications report OutOfSync even when healthy (a webhook, a manual sync)
         self.ready = True  # workloads report all their replicas ready
         self.crash_after_patches: int | None = None  # raise Crash after this many workload patches
 
@@ -69,7 +70,7 @@ class FakeOps:
     def get_application(self, name):
         self.calls.append(("get_application", name))
         app = copy.deepcopy(self.applications[name])
-        app["status"]["sync"]["status"] = "Synced" if self.healthy else "OutOfSync"
+        app["status"]["sync"]["status"] = "Synced" if self.healthy and not self.out_of_sync else "OutOfSync"
         app["status"]["health"]["status"] = "Healthy" if self.healthy else "Progressing"
         return app
 

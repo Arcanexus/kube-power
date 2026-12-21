@@ -19,13 +19,16 @@ ERROR = PREFIX + "error"
 AUTOSYNC = PREFIX + "autosync"
 # Requests freed by the stop, JSON {"cpu": cores, "mem": bytes}: an app that is off shows what it frees.
 REQUESTS = PREFIX + "requests"
+# "true" when the Application was Synced when it was stopped: only then does start wait for Synced again
+# (an app always OutOfSync, because of a webhook or a manual sync, only needs to be Healthy).
+SYNCED = PREFIX + "synced"
 REPLICAS = PREFIX + "replicas"
 SUSPEND = PREFIX + "suspend"
 # Label of the Application naming its category in the Cards view.
 CATEGORY = PREFIX + "category"
 
 # Every annotation of the Application, removed once an app is back on.
-APP_KEYS = (STATE, BY, AT, ERROR, AUTOSYNC, REQUESTS)
+APP_KEYS = (STATE, BY, AT, ERROR, AUTOSYNC, REQUESTS, SYNCED)
 
 _STATES = {"stopping": AppState.STOPPING, "off": AppState.OFF, "starting": AppState.STARTING, "error": AppState.ERROR}
 
