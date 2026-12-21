@@ -31,7 +31,7 @@ kind: ConfigMap
 metadata:
   name: operator
 data:
-  operator.py: |
+  reconcile.py: |
     import time
 
     from kubernetes import client, config
@@ -85,7 +85,8 @@ spec:
           # The image under test, loaded in kind: it has Python and the kubernetes client
           image: kube-power:e2e
           imagePullPolicy: Never
-          command: [python, /operator/operator.py]
+          # Not operator.py: that name would shadow the operator module of the standard library
+          command: [python, /operator/reconcile.py]
           volumeMounts:
             - {name: operator, mountPath: /operator}
       volumes:
