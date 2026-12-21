@@ -39,7 +39,7 @@ All notable changes to this project are documented here. The format follows
   with a role and an expiration, Basic auth, roles `readonly` and `admin` plus your own with permissions
   (`power`, `profiles`, `logs`, `settings`) and clusters; requests from another site refused.
 - JSON API: apps, clusters, nodes, the plan of an action, stop and start (202, then in the background;
-  409 for a protected or blocked app or an action already running, 403 for a cluster the role does not
+  409 for a protected or blocked app or an action already running; running jobs read live, 403 for a cluster the role does not
   see), history, `/healthz`, `/readyz`, and live states over Server-Sent Events (`/api/events`, a ping
   every 15 s), all filtered by the clusters of the user's roles; each app links to its page in Argo CD.
   An app whose action runs shows `stopping` or `starting` at once, and an interrupted one says which

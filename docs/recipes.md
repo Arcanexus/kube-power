@@ -15,7 +15,8 @@ database and can restart at any time.
 | unstoppable | a DaemonSet or a HorizontalPodAutoscaler in the app | no switch, the reason is shown | - |
 
 An operator recipe can refuse a stop while a pod of its namespaces carries a label (`blockIfPods`), for
-example `ansible-awx-job-id` while an automation job runs. See [configuration](configuration.md#operator-recipes).
+example `ansible-awx-job-id` while an automation job runs. The pods are read live when the stop is asked, not from the
+30-second cache, and a stop is refused when they cannot be read. See [configuration](configuration.md#operator-recipes).
 
 ## Stop, step by step
 
