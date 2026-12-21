@@ -1,7 +1,5 @@
 """kube-power: turn Argo CD applications off and on to free Kubernetes cluster resources."""
 
-from __future__ import annotations
-
 import os
 import tomllib
 from importlib import metadata
