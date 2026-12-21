@@ -287,3 +287,17 @@ def test_kubernetes_ops_paths():
         assert namespace == "argocd" and body.reason == "Stopped" and body.note == "stopped by alex"
         assert body.regarding.name == "immich" and body.reporting_controller == "power.arcanexus.com/kube-power"
         events.assert_called_with(app_api)
+
+
+async def test_stop_saves_freed_requests(ops, clock):
+    import json
+
+    _setup(ops)
+    app = _app(ops)
+    executor = _executor(ops, clock)
+    assert await executor.run(app, stop_plan(app, None), "alex", 300, freed=(1.5, 2048)) == AppState.OFF
+    assert json.loads(ops.applications["immich"]["metadata"]["annotations"][ann.REQUESTS]) == {"cpu": 1.5, "mem": 2048}
+    # a retry of an interrupted stop keeps what the first one saved (the pods are already gone)
+    app = _app(ops)
+    await executor.run(app, stop_plan(app, None), "alex", 300, freed=(0, 0))
+    assert json.loads(ops.applications["immich"]["metadata"]["annotations"][ann.REQUESTS])["cpu"] == 1.5

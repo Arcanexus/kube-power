@@ -17,6 +17,7 @@ from kube_power import annotations as ann
 from kube_power.classify import Step
 from kube_power.kubeops import KubeOps
 from kube_power.model import SCALED_KINDS, App, AppState, Workload
+from kube_power.resources import requests_annotation
 
 log = logging.getLogger(__name__)
 POLL_INTERVAL = 2.0  # seconds between two checks while waiting
@@ -45,9 +46,10 @@ class PowerExecutor:
     ):
         self.ops, self.clock, self.sleep, self.now = ops, clock, sleep, now
 
-    async def run(self, app: App, steps: list[Step], user: str, timeout: int) -> AppState:
+    async def run(self, app: App, steps: list[Step], user: str, timeout: int, freed: tuple[float, int] | None = None) -> AppState:
         """Run the steps; the final state is written on the Application and returned. A failure or a timeout
-        leaves the app in ERROR with the reason, the saved values untouched (stop or start again)."""
+        leaves the app in ERROR with the reason, the saved values untouched (stop or start again). `freed` (CPU,
+        memory requests of the app) is written at stop, so that the app shows what it frees while off."""
         stopping = next((s.value for s in steps if s.action == "annotate_app"), "") == AppState.STOPPING.value
         deadline = self.clock() + timeout
         restored: list[tuple[Workload, int]] = []
@@ -60,6 +62,8 @@ class PowerExecutor:
                 elif step.action == "scale" and not stopping:
                     self._restore_replicas(step.target, int(step.value))
                     restored.append((step.target, int(step.value)))
+                elif step.action == "annotate_app":
+                    self._annotate_app(app, step, user, freed if stopping else None)
                 else:
                     getattr(self, f"_{step.action}")(app, step, user, stopping)
         except Exception as exc:  # noqa: BLE001 - every failure ends in the error state, shown to the user
@@ -73,8 +77,12 @@ class PowerExecutor:
         return AppState.ON
 
     # --- Application ------------------------------------------------------------------------------
-    def _annotate_app(self, app: App, step: Step, user: str, stopping: bool) -> None:
-        annotations = {ann.STATE: str(step.value), ann.BY: user, ann.AT: self.now(), ann.ERROR: None}
+    def _annotate_app(self, app: App, step: Step, user: str, freed: tuple[float, int] | None) -> None:
+        annotations: dict[str, str | None] = {ann.STATE: str(step.value), ann.BY: user, ann.AT: self.now(), ann.ERROR: None}
+        if freed is not None:
+            current = (self.ops.get_application(app.name).get("metadata") or {}).get("annotations") or {}
+            if ann.REQUESTS not in current:  # a retry keeps the first value: the pods are gone by then
+                annotations[ann.REQUESTS] = requests_annotation(*freed)
         self.ops.patch_application(app.name, {"metadata": {"annotations": annotations}})
 
     def _set_error(self, app: App, message: str) -> None:

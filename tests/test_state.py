@@ -62,7 +62,17 @@ class FakeSource:
         return copy.deepcopy(self.pods_list)
 
     def nodes(self):
-        return []
+        return self.nodes_list
+
+    def metrics(self, namespaces):
+        if self.fail:
+            raise self.fail
+        return {
+            ("immich", p["metadata"]["name"]): (0.1, 1000) for p in self.pods_list if p["metadata"]["namespace"] in namespaces
+        }
+
+    def prometheus(self):
+        return getattr(self, "prom", None)
 
     def ops(self):
         return self.fake_ops
@@ -274,10 +284,11 @@ async def test_run_starts_loops(monkeypatch):
         started.append(args)
 
     monkeypatch.setattr(cache, "watch_loop", loop)
-    monkeypatch.setattr(cache, "refresh_loop", loop)
+    for name in ("refresh_loop", "metrics_loop", "prometheus_loop"):
+        monkeypatch.setattr(cache, name, loop)
     await cache.run()
     assert ("k3s", "Application") in started and ("k3s",) in started
-    assert len(started) == 5
+    assert len(started) == 7
 
 
 def test_kubernetes_source(monkeypatch):
@@ -318,6 +329,11 @@ def test_kubernetes_source(monkeypatch):
         core.return_value.list_node.return_value.items = ["n"]
         assert source.pods() == [{"metadata": {"name": "p"}}] and source.nodes() == [{"metadata": {"name": "n"}}]
         assert source.ops().app_namespace == "gitops"
+        assert source.prometheus() is None
+        cluster.prometheus.url = "http://prom"
+        assert source.prometheus().cluster == "k3s"
+        custom.return_value.list_namespaced_custom_object.return_value = {"items": []}
+        assert source.metrics(["immich"]) == {}
 
 
 def test_attach_reports_bad_argocd_cluster():
@@ -333,3 +349,55 @@ def test_attach_reports_bad_argocd_cluster():
     cache = StateCache(R(), Settings(), EventHub(), source_factory=factory)
     cache.attach()
     assert cache.reachable("lab") == (False, "argocd.cluster 'hub' is not a registered cluster")
+
+
+async def test_metrics_and_resources():
+    source = FakeSource([_application()], [_deployment("immich-server", replicas=2)], [_pod("s-1", "immich-server")])
+    source.pods_list[0]["spec"] = {
+        "nodeName": "n1",
+        "containers": [{"resources": {"requests": {"cpu": "500m", "memory": "1Gi"}}}],
+    }
+    source.nodes_list = [{"metadata": {"name": "n1", "labels": {}}, "status": {"allocatable": {"cpu": "4", "memory": "8Gi"}}}]
+    cache, _ = _cache({"k3s": source})
+    cache.resync("k3s")
+    cache.stores["k3s"].nodes = source.nodes()
+    calls = []
+
+    async def fake_sleep(seconds):
+        calls.append(seconds)
+        raise asyncio.CancelledError
+
+    cache.sleep = fake_sleep
+    with pytest.raises(asyncio.CancelledError):
+        await cache.metrics_loop("k3s")
+    res = cache.resources("k3s", "immich")
+    assert res.cpu_request == 0.5 and res.cpu_used == 0.1 and res.pods_expected == 2 and calls == [15]
+    (node,) = cache.node_usage("k3s")
+    assert node.blocks == [("immich", 2**30)]
+    source.fail = RuntimeError("no metrics")
+    with pytest.raises(asyncio.CancelledError):
+        await cache.metrics_loop("k3s")
+    assert cache.stores["k3s"].usage == {}
+
+
+async def test_prometheus_loop():
+    source = FakeSource([_application()], [_deployment("immich-server")])
+    cache, _ = _cache({"k3s": source})
+    cache.resync("k3s")
+    await cache.prometheus_loop("k3s")  # no Prometheus: returns at once
+
+    class Prom:
+        async def peaks(self, namespaces, pods):
+            assert namespaces == ["immich"] and pods == ["immich-server-.*"]
+            return 1.5, 2000
+
+    source.prom = Prom()
+
+    async def fake_sleep(seconds):
+        assert seconds == 300
+        raise asyncio.CancelledError
+
+    cache.sleep = fake_sleep
+    with pytest.raises(asyncio.CancelledError):
+        await cache.prometheus_loop("k3s")
+    assert cache.resources("k3s", "immich").cpu_peak_7d == 1.5

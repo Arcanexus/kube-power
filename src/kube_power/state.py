@@ -21,11 +21,22 @@ from kube_power.config import Settings
 from kube_power.inventory import WORKLOAD_KINDS, build_app, pods_of, workloads_of
 from kube_power.kubeops import ARGO_GROUP, ARGO_PLURAL, ARGO_VERSION, KubeOps, KubernetesOps
 from kube_power.model import App, AppState
+from kube_power.resources import (
+    NodeUsage,
+    PrometheusClient,
+    Resources,
+    _sync_metrics,
+    app_resources,
+    node_usage,
+    pod_patterns,
+)
 
 log = logging.getLogger(__name__)
 
 KINDS = ("Application", *WORKLOAD_KINDS)
 PODS_INTERVAL = 30  # seconds between two reads of the pods (counts)
+METRICS_INTERVAL = 15  # metrics-server
+PROMETHEUS_INTERVAL = 300  # 7-day peaks
 BACKOFF_MIN, BACKOFF_MAX = 1, 30
 WATCH_TIMEOUT = 300  # a watch is reopened after this many seconds
 
@@ -38,6 +49,10 @@ class ClusterSource(Protocol):
     def pods(self) -> list[dict]: ...
 
     def nodes(self) -> list[dict]: ...
+
+    def metrics(self, namespaces: list[str]) -> dict[tuple[str, str], tuple[float, int]]: ...
+
+    def prometheus(self) -> PrometheusClient | None: ...
 
     def ops(self) -> KubeOps: ...
 
@@ -87,6 +102,13 @@ class KubernetesSource:
     def nodes(self) -> list[dict]:
         return [self.api.sanitize_for_serialization(n) for n in client.CoreV1Api(self.api).list_node().items]
 
+    def metrics(self, namespaces: list[str]) -> dict[tuple[str, str], tuple[float, int]]:
+        return _sync_metrics(self.api, namespaces)
+
+    def prometheus(self) -> PrometheusClient | None:
+        settings = self.cluster.prometheus
+        return PrometheusClient(settings, self.cluster.name) if settings.url else None
+
     def ops(self) -> KubeOps:
         return KubernetesOps(self.app_api, self.app_namespace, self.api)
 
@@ -122,6 +144,8 @@ class ClusterStore:
     nodes: list[dict] = field(default_factory=list)
     apps: dict[str, App] = field(default_factory=dict)
     pods_by_app: dict[str, list[dict]] = field(default_factory=dict)
+    usage: dict[tuple[str, str], tuple[float, int]] = field(default_factory=dict)  # metrics-server, by pod
+    peaks: dict[str, tuple[float | None, int | None]] = field(default_factory=dict)  # Prometheus, by app
     reachable: bool = False
     error: str = "not read yet"
     listed: bool = False  # had one successful list of its Applications
@@ -188,6 +212,17 @@ class StateCache:
     def nodes(self, cluster: str) -> list[dict]:
         store = self.stores.get(cluster)
         return list(store.nodes) if store else []
+
+    def resources(self, cluster: str, name: str) -> Resources:
+        store, app = self.stores[cluster], self.stores[cluster].apps[name]
+        application = self.application(cluster, name) or {}
+        annotations = (application.get("metadata") or {}).get("annotations") or {}
+        return app_resources(app, store.pods_by_app.get(name, []), store.usage, store.peaks.get(name, (None, None)), annotations)
+
+    def node_usage(self, cluster: str) -> list[NodeUsage]:
+        store = self.stores[cluster]
+        owner = {id(p): name for name, pods in store.pods_by_app.items() for p in pods}
+        return node_usage(store.nodes, store.pods, lambda p: owner.get(id(p)), self.settings.clusters.node_pool_labels)
 
     def application(self, cluster: str, name: str) -> dict | None:
         store = self.stores.get(cluster)
@@ -325,8 +360,34 @@ class StateCache:
                 self.mark_down(cluster, exc)
             await self.sleep(PODS_INTERVAL)
 
+    def _namespaces(self, cluster: str) -> list[str]:
+        return sorted({w.namespace for app in self.stores[cluster].apps.values() for w in app.workloads})
+
+    async def metrics_loop(self, cluster: str) -> None:
+        """Current CPU and memory every 15 seconds (metrics-server, optional: nothing shown without it)."""
+        source = self.sources[cluster]
+        while True:
+            try:
+                self.stores[cluster].usage = await asyncio.to_thread(source.metrics, self._namespaces(cluster))
+            except Exception as exc:  # noqa: BLE001 - metrics-server is optional
+                log.debug("cluster %s: metrics-server unavailable: %s", cluster, exc)
+                self.stores[cluster].usage = {}
+            await self.sleep(METRICS_INTERVAL)
+
+    async def prometheus_loop(self, cluster: str) -> None:
+        """7-day peaks of every app every 5 minutes, when the cluster has a Prometheus."""
+        prometheus = self.sources[cluster].prometheus()
+        if prometheus is None:
+            return
+        while True:
+            store = self.stores[cluster]
+            for name, app in list(store.apps.items()):
+                namespaces = sorted({w.namespace for w in app.workloads})
+                store.peaks[name] = await prometheus.peaks(namespaces, pod_patterns(app.workloads))
+            await self.sleep(PROMETHEUS_INTERVAL)
+
     async def run(self) -> None:
         """Every loop of every cluster, until cancelled."""
         tasks = [self.watch_loop(c, kind) for c in self.sources for kind in KINDS]
-        tasks += [self.refresh_loop(c) for c in self.sources]
+        tasks += [loop(c) for c in self.sources for loop in (self.refresh_loop, self.metrics_loop, self.prometheus_loop)]
         await asyncio.gather(*tasks)
