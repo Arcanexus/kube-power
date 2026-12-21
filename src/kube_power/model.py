@@ -42,6 +42,8 @@ class Workload:
     # In the Application's status.resources (False: found in an operator recipe's namespaces only, e.g. what
     # the operator created).
     in_app: bool = True
+    # spec.selector.matchLabels of a Deployment or StatefulSet: finds its pods.
+    selector: dict[str, str] = field(default_factory=dict)
 
     @property
     def key(self) -> tuple[str, str, str]:

@@ -1,0 +1,332 @@
+"""Live state of the apps of every cluster, and its fan-out to browsers.
+
+One watch loop per cluster and kind (Applications, Deployments, StatefulSets, CronJobs) keeps an in-memory
+copy of the objects; the apps are rebuilt from it on each change. Only a change of an app's state (on,
+stopping, off, starting, error, interrupted) is pushed to the browsers; pods are read every 30 seconds.
+Nothing is stored outside the clusters: a restarted kube-power rebuilds everything from them.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from kubernetes import client, watch
+
+from kube_power.clusters import Cluster, ClusterRegistry, application_selector
+from kube_power.config import Settings
+from kube_power.inventory import WORKLOAD_KINDS, build_app, pods_of, workloads_of
+from kube_power.kubeops import ARGO_GROUP, ARGO_PLURAL, ARGO_VERSION, KubeOps, KubernetesOps
+from kube_power.model import App, AppState
+
+log = logging.getLogger(__name__)
+
+KINDS = ("Application", *WORKLOAD_KINDS)
+PODS_INTERVAL = 30  # seconds between two reads of the pods (counts)
+BACKOFF_MIN, BACKOFF_MAX = 1, 30
+WATCH_TIMEOUT = 300  # a watch is reopened after this many seconds
+
+
+class ClusterSource(Protocol):
+    def list(self, kind: str) -> tuple[list[dict], str]: ...
+
+    def watch(self, kind: str, resource_version: str) -> Iterator[tuple[str, dict]]: ...
+
+    def pods(self) -> list[dict]: ...
+
+    def nodes(self) -> list[dict]: ...
+
+    def ops(self) -> KubeOps: ...
+
+
+class KubernetesSource:
+    """A cluster's objects through the Kubernetes API: Applications from the cluster holding them (filtered
+    on their destination), everything else from the cluster itself."""
+
+    def __init__(self, cluster: Cluster, registry: ClusterRegistry):
+        self.cluster = cluster
+        self.app_api, self.app_namespace = registry.argocd_client(cluster)
+        self.api = cluster.api_client
+
+    def _list_function(self, kind: str) -> tuple[Callable, tuple]:
+        if kind == "Application":
+            api = client.CustomObjectsApi(self.app_api)
+            return api.list_namespaced_custom_object, (ARGO_GROUP, ARGO_VERSION, self.app_namespace, ARGO_PLURAL)
+        apps, batch = client.AppsV1Api(self.api), client.BatchV1Api(self.api)
+        return {
+            "Deployment": apps.list_deployment_for_all_namespaces,
+            "StatefulSet": apps.list_stateful_set_for_all_namespaces,
+            "CronJob": batch.list_cron_job_for_all_namespaces,
+        }[kind], ()
+
+    def _dict(self, kind: str, obj) -> dict:
+        data = obj if isinstance(obj, dict) else self.api.sanitize_for_serialization(obj)
+        data["kind"] = kind  # items of a list have no kind
+        return data
+
+    def list(self, kind: str) -> tuple[list[dict], str]:
+        function, args = self._list_function(kind)
+        result = function(*args)
+        if isinstance(result, dict):
+            return [self._dict(kind, i) for i in result.get("items") or []], (result.get("metadata") or {}).get(
+                "resourceVersion", ""
+            )
+        return [self._dict(kind, i) for i in result.items], result.metadata.resource_version
+
+    def watch(self, kind: str, resource_version: str) -> Iterator[tuple[str, dict]]:
+        function, args = self._list_function(kind)
+        for event in watch.Watch().stream(function, *args, resource_version=resource_version, timeout_seconds=WATCH_TIMEOUT):
+            yield event["type"], self._dict(kind, event["object"])
+
+    def pods(self) -> list[dict]:
+        return [self.api.sanitize_for_serialization(p) for p in client.CoreV1Api(self.api).list_pod_for_all_namespaces().items]
+
+    def nodes(self) -> list[dict]:
+        return [self.api.sanitize_for_serialization(n) for n in client.CoreV1Api(self.api).list_node().items]
+
+    def ops(self) -> KubeOps:
+        return KubernetesOps(self.app_api, self.app_namespace, self.api)
+
+
+class EventHub:
+    """Fan-out of state events to the browsers (SSE), each subscriber seeing only the clusters it may see."""
+
+    def __init__(self, queue_size: int = 100):
+        self.queue_size = queue_size
+        self._subscribers: dict[asyncio.Queue, Callable[[str], bool]] = {}
+
+    def subscribe(self, visible: Callable[[str], bool]) -> asyncio.Queue:
+        queue: asyncio.Queue = asyncio.Queue(self.queue_size)
+        self._subscribers[queue] = visible
+        return queue
+
+    def unsubscribe(self, queue: asyncio.Queue) -> None:
+        self._subscribers.pop(queue, None)
+
+    def publish(self, event: dict) -> None:
+        for queue, visible in list(self._subscribers.items()):
+            if visible(event.get("cluster", "")):
+                try:
+                    queue.put_nowait(event)
+                except asyncio.QueueFull:  # a slow browser: it refetches every 30 s anyway
+                    pass
+
+
+@dataclass
+class ClusterStore:
+    objects: dict[str, dict[tuple[str, str], dict]] = field(default_factory=lambda: {k: {} for k in KINDS})
+    pods: list[dict] = field(default_factory=list)
+    nodes: list[dict] = field(default_factory=list)
+    apps: dict[str, App] = field(default_factory=dict)
+    pods_by_app: dict[str, list[dict]] = field(default_factory=dict)
+    reachable: bool = False
+    error: str = "not read yet"
+    listed: bool = False  # had one successful list of its Applications
+
+
+def _key(obj: dict) -> tuple[str, str]:
+    meta = obj.get("metadata") or {}
+    return meta.get("namespace", ""), meta.get("name", "")
+
+
+def _state_tuple(app: App) -> tuple:
+    return (app.state, app.by, app.at, app.error)
+
+
+class StateCache:
+    def __init__(
+        self,
+        registry: ClusterRegistry,
+        settings: Settings,
+        hub: EventHub,
+        source_factory: Callable[[Cluster, ClusterRegistry], ClusterSource] = KubernetesSource,
+    ):
+        self.registry, self.settings, self.hub = registry, settings, hub
+        self.source_factory = source_factory
+        self.sources: dict[str, ClusterSource] = {}
+        self.selectors: dict[str, Callable[[dict], bool]] = {}
+        self.stores: dict[str, ClusterStore] = {}
+        self.running: set[tuple[str, str]] = set()  # actions running in this process
+        self.sleep = asyncio.sleep
+
+    # --- setup ------------------------------------------------------------------------------------
+    def attach(self) -> None:
+        """Discover the clusters and open a source for each (blocking: called in a thread or at startup)."""
+        for cluster in self.registry.clusters():
+            if cluster.name in self.sources:
+                continue
+            store = self.stores.setdefault(cluster.name, ClusterStore())
+            try:
+                self.sources[cluster.name] = self.source_factory(cluster, self.registry)
+                self.selectors[cluster.name] = application_selector(cluster)
+            except Exception as exc:  # noqa: BLE001 - e.g. argocd.cluster unknown: shown on the cluster
+                store.reachable, store.error = False, str(exc)
+
+    # --- reads ------------------------------------------------------------------------------------
+    def clusters(self) -> list[str]:
+        return list(self.stores)
+
+    def apps(self, clusters: Iterable[str] | None = None) -> list[App]:
+        names = self.stores if clusters is None else [c for c in clusters if c in self.stores]
+        return [app for name in names for app in self.stores[name].apps.values()]
+
+    def get(self, cluster: str, name: str) -> App | None:
+        store = self.stores.get(cluster)
+        return store.apps.get(name) if store else None
+
+    def pods(self, cluster: str, name: str) -> list[dict]:
+        store = self.stores.get(cluster)
+        return list(store.pods_by_app.get(name, [])) if store else []
+
+    def all_pods(self, cluster: str) -> list[dict]:
+        store = self.stores.get(cluster)
+        return list(store.pods) if store else []
+
+    def nodes(self, cluster: str) -> list[dict]:
+        store = self.stores.get(cluster)
+        return list(store.nodes) if store else []
+
+    def application(self, cluster: str, name: str) -> dict | None:
+        store = self.stores.get(cluster)
+        return next((o for (_, n), o in store.objects["Application"].items() if n == name), None) if store else None
+
+    def reachable(self, cluster: str) -> tuple[bool, str]:
+        store = self.stores[cluster]
+        return store.reachable, "" if store.reachable else store.error
+
+    def ready(self) -> bool:
+        """Every cluster had one successful list of its Applications."""
+        return bool(self.stores) and all(s.listed for s in self.stores.values())
+
+    def ops(self, cluster: str) -> KubeOps:
+        return self.sources[cluster].ops()
+
+    # --- writes (event loop only) -----------------------------------------------------------------
+    def mark_down(self, cluster: str, exc: BaseException) -> None:
+        store = self.stores[cluster]
+        if store.reachable:
+            log.warning("cluster %s unreachable: %s", cluster, exc)
+        store.reachable, store.error = False, str(exc) or exc.__class__.__name__
+
+    def _replace(self, cluster: str, kind: str, items: list[dict]) -> None:
+        store = self.stores[cluster]
+        if kind == "Application":
+            items = [i for i in items if self.selectors[cluster](i)]
+            store.listed = True
+        store.objects[kind] = {_key(i): i for i in items}
+        store.reachable, store.error = True, ""
+        self._rebuild(cluster)
+
+    def resync(self, cluster: str) -> None:
+        """List every kind and the pods again (blocking)."""
+        source = self.sources[cluster]
+        for kind in KINDS:
+            items, _ = source.list(kind)
+            self._replace(cluster, kind, items)
+        self._set_pods(cluster, source.pods())
+
+    def apply(self, cluster: str, kind: str, event_type: str, obj: dict) -> None:
+        """A watch event."""
+        if event_type not in ("ADDED", "MODIFIED", "DELETED"):
+            return
+        store = self.stores[cluster]
+        if kind == "Application" and not self.selectors[cluster](obj):
+            return
+        if event_type == "DELETED":
+            store.objects[kind].pop(_key(obj), None)
+        else:
+            store.objects[kind][_key(obj)] = obj
+        store.reachable, store.error = True, ""
+        self._rebuild(cluster)
+
+    def _set_pods(self, cluster: str, pods: list[dict]) -> None:
+        store = self.stores[cluster]
+        store.pods = pods
+        store.reachable, store.error = True, ""
+        self._rebuild(cluster)
+
+    def refresh_pods(self, cluster: str) -> None:
+        self._set_pods(cluster, self.sources[cluster].pods())
+
+    def _rebuild(self, cluster: str) -> None:
+        """Apps of a cluster from its objects; state events for the apps whose state changed."""
+        store = self.stores[cluster]
+        workloads = [o for kind in WORKLOAD_KINDS for o in store.objects[kind].values()]
+        apps: dict[str, App] = {}
+        pods_by_app: dict[str, list[dict]] = {}
+        for application in store.objects["Application"].values():
+            name = (application.get("metadata") or {}).get("name", "")
+            app_workloads = workloads_of(application, workloads, self.settings.operators.get(name))
+            app = build_app(cluster, application, app_workloads, self.settings)
+            if app.state in (AppState.STOPPING, AppState.STARTING) and (cluster, name) not in self.running:
+                app.state = AppState.INTERRUPTED
+            apps[name] = app
+            pods_by_app[name] = pods_of(app_workloads, store.pods)
+        old, store.apps, store.pods_by_app = store.apps, apps, pods_by_app
+        for name, app in apps.items():
+            if name not in old or _state_tuple(old[name]) != _state_tuple(app):
+                self.hub.publish(self.state_event(app))
+        for name in old.keys() - apps.keys():
+            self.hub.publish({"type": "removed", "cluster": cluster, "app": name})
+
+    @staticmethod
+    def state_event(app: App) -> dict:
+        return {
+            "type": "state",
+            "cluster": app.cluster,
+            "app": app.name,
+            "state": app.state.value,
+            "by": app.by,
+            "at": app.at,
+            "error": app.error,
+        }
+
+    def rebuild(self, cluster: str) -> None:
+        """Recompute after a change of `running` (an action started or ended)."""
+        if cluster in self.stores:
+            self._rebuild(cluster)
+
+    # --- loops ------------------------------------------------------------------------------------
+    def _watch_once(self, loop: asyncio.AbstractEventLoop, cluster: str, kind: str) -> None:
+        source = self.sources[cluster]
+        items, version = source.list(kind)
+        loop.call_soon_threadsafe(self._replace, cluster, kind, items)
+        for event_type, obj in source.watch(kind, version):
+            loop.call_soon_threadsafe(self.apply, cluster, kind, event_type, obj)
+
+    async def watch_loop(self, cluster: str, kind: str) -> None:
+        """List, then watch; the stream ends every few minutes and is reopened. On an error the cluster is
+        marked unreachable and the loop retries with a backoff of 1 s to 30 s."""
+        loop = asyncio.get_running_loop()
+        delay = BACKOFF_MIN
+        while True:
+            try:
+                await asyncio.to_thread(self._watch_once, loop, cluster, kind)
+                delay = BACKOFF_MIN
+            except Exception as exc:  # noqa: BLE001 - one cluster down must not stop the others
+                self.mark_down(cluster, exc)
+                await self.sleep(delay)
+                delay = min(delay * 2, BACKOFF_MAX)
+                continue
+            await self.sleep(BACKOFF_MIN)
+
+    async def refresh_loop(self, cluster: str) -> None:
+        """The pods (counts) and nodes every 30 seconds."""
+        source = self.sources[cluster]
+        while True:
+            try:
+                pods, nodes = await asyncio.gather(asyncio.to_thread(source.pods), asyncio.to_thread(source.nodes))
+                self.stores[cluster].nodes = nodes
+                self._set_pods(cluster, pods)
+            except Exception as exc:  # noqa: BLE001
+                self.mark_down(cluster, exc)
+            await self.sleep(PODS_INTERVAL)
+
+    async def run(self) -> None:
+        """Every loop of every cluster, until cancelled."""
+        tasks = [self.watch_loop(c, kind) for c in self.sources for kind in KINDS]
+        tasks += [self.refresh_loop(c) for c in self.sources]
+        await asyncio.gather(*tasks)
