@@ -1,0 +1,13 @@
+# Argo CD for the e2e: only what syncs Applications.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
+configs:
+  params:
+    server.insecure: true
+  cm:
+    # Faster than the default 180 s, so that a self-heal of the parent would show within the 120 s check
+    timeout.reconciliation: 30s

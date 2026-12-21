@@ -1,0 +1,36 @@
+name: E2E
+
+# Adapted from kube-tower's e2e.yml. On a kind cluster with the image of this commit: Argo CD, a root-like
+# parent Application with self-heal and two child Applications, kube-power from the chart of this commit;
+# stops and starts the children through the API and checks Argo CD leaves them alone (tests/e2e/run.sh).
+# Argo CD fetches the child manifests from GitHub at this commit.
+on:
+  pull_request:
+    paths: ["src/**", "charts/**", "Dockerfile", "tests/e2e/**", ".github/workflows/e2e.yml"]
+  push:
+    branches: ["main"]
+    paths: ["src/**", "charts/**", "Dockerfile", "tests/e2e/**", ".github/workflows/e2e.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  argocd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -t kube-power:e2e .
+      - uses: azure/setup-helm@v5
+      - name: Create the kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: e2e
+      - name: Load the image
+        run: kind load docker-image kube-power:e2e --name e2e
+      - name: Stop and start through Argo CD
+        # The commit of the PR's branch, not the merge commit GitHub makes (Argo CD fetches it from GitHub)
+        run: tests/e2e/run.sh "${{ github.event.pull_request.head.sha || github.sha }}"

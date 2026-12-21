@@ -246,7 +246,7 @@ dialog menu { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5
 .login .sso { width: 100%; }
 .login-help { color: var(--kp-muted); text-align: center; }
 
-/* Phones: the views become a bottom tab bar, like kube-tower */
+/* Phones: the views become a bottom tab bar */
 @media (max-width: 640px) {
   .topbar { flex-wrap: wrap; gap: .25rem .5rem; }
   .brand span, .live [data-live-text], .user-menu .user-name { display: none; }

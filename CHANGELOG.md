@@ -39,7 +39,7 @@ All notable changes to this project are documented here. The format follows
   with a role and an expiration, Basic auth, roles `readonly` and `admin` plus your own with permissions
   (`power`, `profiles`, `logs`, `settings`) and clusters; requests from another site refused.
 - JSON API: apps, clusters, nodes, the plan of an action, stop and start (202, then in the background;
-  409 for a protected or blocked app or an action already running, 403 for a cluster the role does not
+  409 for a protected or blocked app or an action already running; running jobs read live, 403 for a cluster the role does not
   see), history, `/healthz`, `/readyz`, and live states over Server-Sent Events (`/api/events`, a ping
   every 15 s), all filtered by the clusters of the user's roles; each app links to its page in Argo CD.
   An app whose action runs shows `stopping` or `starting` at once, and an interrupted one says which
@@ -50,3 +50,18 @@ All notable changes to this project are documented here. The format follows
   protected apps, a detail panel, the history, light and dark themes, a bottom tab bar on phones, icons
   with labels, 44 px targets and reduced motion. Screenshots in `docs/images/` from
   `.github/scripts/screenshots.py` (demo data, no cluster needed). Docs: `docs/ui.md`.
+- Entrypoint `python -m kube_power.main`: the UI and API on port 8080, Prometheus metrics on port 9090
+  (`kube_power_app_state`, `kube_power_actions_total`, `kube_power_freed_memory_bytes`,
+  `kube_power_freed_cpu_cores`, `kube_power_cluster_reachable`; Basic auth when `auth.metricsPublic` is false).
+- Image `ghcr.io/arcanexus/kube-power` (non-root user 65532, read-only root filesystem with `/tmp` only) and
+  Helm chart `oci://ghcr.io/arcanexus/charts/kube-power`: ClusterRole without `delete` or `create` on
+  workloads, Role limited to the history ConfigMap and the named Secrets, NetworkPolicy, ServiceMonitor,
+  Ingress, optional Dex, cluster Secrets from values. Docs: `docs/chart-values.md`.
+- Release pipelines like kube-tower's: the image built on every PR and published for `main` and tags
+  `vX.Y.Z` (`linux/amd64`, `linux/arm/v7`, `linux/arm64`; `latest` for final tags only), the chart pushed to
+  `oci://ghcr.io/arcanexus/charts/kube-power`, and the GitHub Release written from the CHANGELOG
+  (`.github/scripts/release.py` checks that the tag matches `pyproject.toml` and `Chart.yaml`).
+- End-to-end test on kind (`tests/e2e/run.sh`): Argo CD, a root-like parent Application with self-heal and
+  `ignoreDifferences` on `/spec/syncPolicy/automated/enabled` (`RespectIgnoreDifferences=true`), a demo app
+  whose Deployment has no `replicas` in git plus a CronJob, and a fake operator recreating its worker; each is
+  stopped and started through the API, auto-sync stays paused for 120 s, and the replicas come back.

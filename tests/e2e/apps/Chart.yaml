@@ -1,0 +1,4 @@
+# The child Applications of the e2e's root-like parent Application, rendered with the commit under test.
+apiVersion: v2
+name: e2e-apps
+version: 0.1.0

@@ -1,0 +1,25 @@
+{{- range $name := list "demo" "fake-operator" }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $name }}
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: {{ $.Values.repoURL }}
+    targetRevision: {{ $.Values.revision }}
+    path: tests/e2e/apps/{{ $name }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ $name }}
+  syncPolicy:
+    # enabled is written on purpose: without the parent's ignoreDifferences, its self-heal would set it
+    # back to true while kube-power has paused the app
+    automated:
+      enabled: true
+      prune: true
+      selfHeal: true
+    syncOptions: [CreateNamespace=true]
+{{- end }}

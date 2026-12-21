@@ -1,0 +1,29 @@
+# Root-like parent Application: it manages the child Applications with self-heal, and ignores the field
+# kube-power changes to pause a child, as a GitOps root app-of-apps must. REVISION is replaced by run.sh with the commit.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Arcanexus/kube-power
+    targetRevision: REVISION
+    path: tests/e2e/apps
+    helm:
+      parameters:
+        - name: revision
+          value: REVISION
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  ignoreDifferences:
+    - group: argoproj.io
+      kind: Application
+      jsonPointers: [/spec/syncPolicy/automated/enabled]
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions: [RespectIgnoreDifferences=true]

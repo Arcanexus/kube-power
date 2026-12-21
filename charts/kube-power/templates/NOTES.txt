@@ -1,0 +1,17 @@
+kube-power is starting: it lists the Argo CD Applications of every cluster, then follows them live.
+
+{{- if .Values.ingress.enabled }}
+UI: http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}
+{{- else }}
+UI: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kube-power.fullname" . }} 8080:{{ .Values.service.port }}
+    then open http://localhost:8080
+{{- end }}
+{{- if and .Values.auth.enabled .Values.auth.admin }}
+
+Password of admin (created at the first start):
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "kube-power.authSecretName" . }} -o jsonpath='{.data.admin\.password}' | base64 -d; echo
+{{- end }}
+
+To register another cluster, apply deploy/remote-cluster-rbac.yaml on it, then add it to the `clusters` value
+(inline credentials or existingSecret) or create a Secret labelled power.arcanexus.com/secret-type=cluster
+in namespace {{ .Release.Namespace }}.

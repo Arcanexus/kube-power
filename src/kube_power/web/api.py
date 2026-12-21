@@ -17,6 +17,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from kube_power import annotations as ann
 from kube_power.classify import Step, blockers, start_plan, stop_plan
+from kube_power.config import OperatorRecipe
+from kube_power.metrics import ACTIONS
 from kube_power.model import App, AppState
 from kube_power.state import EventHub, StateCache
 from kube_power.web import login
@@ -136,7 +138,19 @@ async def nodes(request: Request, cluster: str) -> list[dict]:
     return [n.as_dict() for n in _cache(request).node_usage(cluster)]
 
 
-def _plan(request: Request, app: App, action: str) -> tuple[list[Step], list[str]]:
+async def _job_pods(request: Request, app: App, recipe: OperatorRecipe | None) -> list[dict]:
+    """The pods of the recipe's running jobs, read live: the cached pods are up to 30 s old, and a job started
+    since must still refuse the stop. Raises when the cluster cannot tell."""
+    if recipe is None or not recipe.block_if_pods:
+        return []
+    ops = _cache(request).ops(app.cluster)
+    pods: list[dict] = []
+    for namespace in recipe.namespaces:
+        pods += await asyncio.to_thread(ops.list_pods, namespace, recipe.block_if_pods)
+    return pods
+
+
+async def _plan(request: Request, app: App, action: str) -> tuple[list[Step], list[str]]:
     """The steps of the action and why it is refused now (empty: allowed)."""
     cache, settings = _cache(request), request.app.state.settings
     if not app.switchable:
@@ -144,16 +158,21 @@ def _plan(request: Request, app: App, action: str) -> tuple[list[Step], list[str
     if (app.cluster, app.name) in cache.running:
         return [], ["an action is already running"]
     recipe = settings.operators.get(app.name)
-    if action == "stop":
-        return stop_plan(app, recipe), blockers(app, cache.all_pods(app.cluster), recipe)
-    return start_plan(app, recipe), []
+    if action != "stop":
+        return start_plan(app, recipe), []
+    try:
+        pods = await _job_pods(request, app, recipe)
+    except Exception as exc:  # noqa: BLE001 - never stop a platform that may be running a job
+        log.warning("%s/%s: cannot check the running jobs: %s", app.cluster, app.name, exc)
+        return stop_plan(app, recipe), [f"cannot check the running jobs: {exc}"]
+    return stop_plan(app, recipe), blockers(app, pods, recipe)
 
 
 @router.get("/api/clusters/{cluster}/apps/{name}/plan")
 async def plan(request: Request, cluster: str, name: str) -> dict:
     """What a click does: stop for an app that runs, start for an app that is off."""
     app = _app(request, cluster, name)
-    steps, blocked = _plan(request, app, "start" if app.state == AppState.OFF else "stop")
+    steps, blocked = await _plan(request, app, "start" if app.state == AppState.OFF else "stop")
     resources = _cache(request).resources(cluster, name)
     return {
         "steps": [_step_dict(s) for s in steps],
@@ -163,12 +182,13 @@ async def plan(request: Request, cluster: str, name: str) -> dict:
     }
 
 
-async def _run(request: Request, app: App, steps: list[Step], user: str, timeout: int, freed) -> None:
+async def _run(request: Request, app: App, action: str, steps: list[Step], user: str, timeout: int, freed) -> None:
     cache = _cache(request)
     key = (app.cluster, app.name)
     try:
         executor = request.app.state.executor(cache.ops(app.cluster))
-        await executor.run(app, steps, user, timeout, freed)
+        result = await executor.run(app, steps, user, timeout, freed)
+        ACTIONS.labels(app.cluster, app.name, action, AppState(result).value).inc()
     except Exception:
         log.exception("%s/%s: the action failed", app.cluster, app.name)
     finally:
@@ -184,7 +204,7 @@ async def _run(request: Request, app: App, steps: list[Step], user: str, timeout
 
 async def _act(request: Request, cluster: str, name: str, action: str) -> JSONResponse:
     app = _app(request, cluster, name)
-    steps, blocked = _plan(request, app, action)
+    steps, blocked = await _plan(request, app, action)
     if blocked:
         return JSONResponse({"error": "; ".join(blocked)}, 409)
     cache, settings = _cache(request), request.app.state.settings
@@ -200,7 +220,7 @@ async def _act(request: Request, cluster: str, name: str, action: str) -> JSONRe
     cache.running[(cluster, name)] = state
     cache.rebuild(cluster)
     log.info("%s %s/%s", action, cluster, name, extra={"user": username, "event": "request"})
-    task = asyncio.create_task(_run(request, app, steps, username, timeout, freed))
+    task = asyncio.create_task(_run(request, app, action, steps, username, timeout, freed))
     tasks: set = request.app.state.tasks
     tasks.add(task)
     task.add_done_callback(tasks.discard)

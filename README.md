@@ -24,4 +24,5 @@ and the implementation plan in [docs/superpowers/plans/2026-12-21-kube-power-v1.
 - [Using the UI](docs/ui.md)
 - [How apps are stopped and started](docs/recipes.md)
 - [Authentication](docs/authentication.md) and [roles](docs/rbac.md)
-- [API](docs/api.md)
+- [API](docs/api.md) and [metrics](docs/metrics.md)
+- [Helm chart values](docs/chart-values.md)

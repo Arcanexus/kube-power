@@ -12,7 +12,7 @@
 
   function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { return null; } }
 
-  // --- theme (auto, light, dark), like kube-tower ------------------------------------------------
+  // --- theme (auto, light, dark) ------------------------------------------------------------------
   function cycleTheme() {
     const order = [undefined, "light", "dark"];
     const next = order[(order.indexOf(document.documentElement.dataset.theme) + 1) % order.length];

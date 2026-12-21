@@ -80,7 +80,7 @@ templates.env.filters.update(mem=mem, cpu=cpu, when=when)
 
 
 class CachedStaticFiles(StaticFiles):
-    """Versioned URLs (asset()) are immutable, the others are checked again each time (like kube-tower)."""
+    """Versioned URLs (asset()) are immutable, the others are checked again each time."""
 
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
@@ -179,7 +179,7 @@ def mount(app: FastAPI) -> None:
     @app.get("/apps/{cluster}/{name}", include_in_schema=False)
     async def detail(request: Request, cluster: str, name: str) -> HTMLResponse:
         found, data = _found(request, cluster, name)
-        steps, blockers = api._plan(request, found, "start" if found.state == AppState.OFF else "stop")
+        steps, blockers = await api._plan(request, found, "start" if found.state == AppState.OFF else "stop")
         store = request.app.state.history
         entries = await asyncio.to_thread(store.list, cluster, name) if store is not None else []
         pods = api._cache(request).pods(cluster, name)
@@ -189,7 +189,7 @@ def mount(app: FastAPI) -> None:
     @app.get("/apps/{cluster}/{name}/confirm", include_in_schema=False)
     async def confirm(request: Request, cluster: str, name: str) -> HTMLResponse:
         found, data = _found(request, cluster, name)
-        steps, blockers = api._plan(request, found, "stop")
+        steps, blockers = await api._plan(request, found, "stop")
         if not login.can("power"):
             blockers = [*blockers, READONLY]
         return templates.TemplateResponse(request, "_confirm.html", {"app": data, "steps": steps, "blockers": blockers})

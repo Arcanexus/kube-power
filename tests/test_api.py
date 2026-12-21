@@ -83,7 +83,20 @@ def _settings(secret_dir=None, **auth):
     return settings
 
 
-def _sources(job_running=False):
+class PodOps:
+    """KubeOps that only lists pods: the live pods of a namespace, read when a stop is asked."""
+
+    def __init__(self, pods=(), fail=False):
+        self.pods, self.fail, self.calls = list(pods), fail, []
+
+    def list_pods(self, ns, selector=""):
+        self.calls.append((ns, selector))
+        if self.fail:
+            raise RuntimeError("cluster unreachable")
+        return [p for p in self.pods if p["metadata"]["namespace"] == ns]
+
+
+def _sources(job_running=False, live_ops=None):
     k3s_pods = [_pod("server-1", "immich")]
     if job_running:
         k3s_pods.append(_pod("worker-1", "n8n-worker", ns="n8n"))
@@ -91,7 +104,7 @@ def _sources(job_running=False):
         [_app("immich", "immich"), _app("argocd", "argocd", workload="argocd-server"), _app("n8n", "n8n")],
         [_deployment("immich", replicas=1), _deployment("argocd-server", ns="argocd"), _deployment("n8n", ns="n8n")],
         k3s_pods,
-        ops=object(),
+        ops=live_ops or PodOps(k3s_pods),
     )
     lab = FakeSource([_app("web", "web")], [_deployment("web", ns="web")], ops=object())
     return {"k3s": k3s, "lab": lab}
@@ -179,6 +192,26 @@ def test_stop_blocked_409():
         assert r.status_code == 409 and r.json()["error"] == "1 job running"
         plan = c.get("/api/clusters/k3s/apps/n8n/plan").json()
         assert plan["blockers"] == ["1 job running"]
+
+
+def test_stop_blocked_by_a_job_the_cache_has_not_seen_yet():
+    """The pods are refreshed every 30 s: a job started since must still refuse the stop (read live)."""
+    live = PodOps([_pod("worker-1", "n8n-worker", ns="n8n")])
+    c, _ = _client(_settings(), _sources(job_running=False, live_ops=live))
+    with c:
+        r = c.post("/api/clusters/k3s/apps/n8n/stop")
+        assert r.status_code == 409 and r.json()["error"] == "1 job running"
+        assert live.calls == [("n8n", "app=n8n-worker")]
+        assert c.get("/api/clusters/k3s/apps/n8n/plan").json()["blockers"] == ["1 job running"]
+    assert HoldExecutor.runs == []
+
+
+def test_stop_refused_when_jobs_cannot_be_checked():
+    c, _ = _client(_settings(), _sources(live_ops=PodOps(fail=True)))
+    with c:
+        r = c.post("/api/clusters/k3s/apps/n8n/stop")
+        assert r.status_code == 409 and "cannot check the running jobs" in r.json()["error"]
+    assert HoldExecutor.runs == []
 
 
 def test_double_stop_409():
