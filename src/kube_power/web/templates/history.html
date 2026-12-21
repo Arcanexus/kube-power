@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% from "_macros.html" import icon %}{% set title = "historique" %}
+{% block content %}
+<div class="toolbar">
+  <h1>Historique</h1>
+  <form method="get" action="history" class="filters">
+    {% if cluster %}<input type="hidden" name="cluster" value="{{ cluster }}">{% endif %}
+    <label>Application <input name="app" value="{{ app_filter }}"></label>
+    <label>Utilisateur <input name="user" value="{{ user_filter }}"></label>
+    <button type="submit" class="outline">Filtrer</button>
+  </form>
+</div>
+{% if entries %}
+<div class="table-wrap">
+<table class="history">
+  <thead><tr><th scope="col">Date</th><th scope="col">Cluster</th><th scope="col">Application</th><th scope="col">Action</th><th scope="col">Par</th><th scope="col">Résultat</th><th scope="col" class="num">Durée</th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+    <tr><td><time datetime="{{ e.at }}">{{ e.at | when }}</time></td><td>{{ e.cluster }}</td><td>{{ e.app }}</td><td>{{ ACTION_WORDS[e.action] }}</td><td>{{ e.user }}</td>
+      <td><span class="state state-{{ e.result }}">{{ icon(STATE_ICONS.get(e.result, "info"), "state-icon") }}<span class="state-word">{{ STATE_WORDS.get(e.result, e.result) }}</span></span></td>
+      <td class="num">{{ e.duration_s | round | int }} s</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="empty">Aucune action pour l'instant.</p>{% endif %}
+{% endblock %}

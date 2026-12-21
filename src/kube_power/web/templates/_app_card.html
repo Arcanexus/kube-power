@@ -1,0 +1,11 @@
+{% from "_macros.html" import icon, state, switch, retry, chips, links, since %}
+<article class="app-card" data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}">
+  <header>
+    <h3><button type="button" class="app-name" data-detail aria-label="Détails de {{ app.name }}">{{ app.name }}</button></h3>
+    {{ switch(app) }}
+  </header>
+  <p class="card-state">{{ state(app) }} <small class="cluster-name">{{ app.cluster }}</small> {{ since(app) }}</p>
+  {% if app.error %}<p class="app-error" data-error>{{ icon("error") }}<span>{{ app.error }}</span></p>{% endif %}
+  {{ chips(app) }}
+  <footer>{{ links(app) }}{{ retry(app) }}</footer>
+</article>

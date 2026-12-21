@@ -1,0 +1,13 @@
+{% set r = app.resources %}
+<form method="dialog" class="confirm" data-app="{{ app.cluster }}/{{ app.name }}">
+  <h2 id="confirm-title">Éteindre {{ app.name }} ?</h2>
+  <p>kube-power met en pause l'auto-sync d'Argo CD pour {{ app.name }} sur {{ app.cluster }}, puis passe à 0 :</p>
+  {% set targets = steps | selectattr("target") | list %}
+  <ul class="targets">{% for s in targets %}<li><code>{{ s.target.kind }} {{ s.target.namespace }}/{{ s.target.name }}</code>{% if s.action == "suspend" %} <small>suspendu</small>{% endif %}</li>{% else %}<li>aucune charge de travail</li>{% endfor %}</ul>
+  <p>Cela libère {{ r.cpuRequest | cpu }} et {{ r.memRequest | mem }} de mémoire réservée. Les données sont gardées : volumes, bases de données, Secrets et Ingress ne sont jamais supprimés. Pour la rallumer, il suffit d'un clic.</p>
+  {% if blockers %}<p class="notice notice-warn" role="alert">Impossible pour l'instant : {{ blockers | join(" ; ") }}</p>{% endif %}
+  <menu>
+    <button type="submit" value="cancel" class="outline secondary">Annuler</button>
+    <button type="button" class="danger" data-confirm data-action="stop"{% if blockers %} disabled title="{{ blockers | join(' ; ') }}"{% endif %}>Éteindre {{ app.name }}</button>
+  </menu>
+</form>

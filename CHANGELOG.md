@@ -44,3 +44,9 @@ All notable changes to this project are documented here. The format follows
   every 15 s), all filtered by the clusters of the user's roles; each app links to its page in Argo CD.
   An app whose action runs shows `stopping` or `starting` at once, and an interrupted one says which
   action Retry replays. Docs: `docs/api.md`, `docs/authentication.md`, `docs/rbac.md`.
+- Web UI in French, without a framework: views Cards (default), Table and Nodes kept in the URL and the
+  browser, cluster selector, live states over SSE with a live indicator and reconnection, counts refreshed
+  every 30 s and updated in place, a switch per app with a stop confirmation naming the app, a lock for
+  protected apps, a detail panel, the history, light and dark themes, a bottom tab bar on phones, icons
+  with labels, 44 px targets and reduced motion. Screenshots in `docs/images/` from
+  `.github/scripts/screenshots.py` (demo data, no cluster needed). Docs: `docs/ui.md`.

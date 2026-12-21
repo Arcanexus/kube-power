@@ -1,0 +1,30 @@
+{% from "_macros.html" import icon, state, switch, retry, links, since %}
+{% set r = app.resources %}
+<div class="detail" data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}">
+  <header>
+    <h2 id="detail-title">{{ app.name }} <small>{{ app.cluster }}</small></h2>
+    <button type="button" class="icon-button" data-close aria-label="Fermer les détails" title="Fermer">{{ icon("x") }}</button>
+  </header>
+  <p>{{ state(app) }} {{ since(app) }}</p>
+  {% if app.error %}<p class="app-error">{{ icon("error") }}<span>{{ app.error }}</span></p>{% endif %}
+  {% if app.kind in ("protected", "unstoppable") %}<p class="notice">{{ app.reason }}</p>{% endif %}
+  <div class="detail-actions">{{ switch(app) }}{{ retry(app) }}{{ links(app) }}</div>
+  {% if blockers and app.kind in ("simple", "operator") %}<p class="notice notice-warn">{{ icon("warning") }} {{ blockers | join(" ; ") }}</p>{% endif %}
+  <h3>Ressources</h3>
+  <table class="resources">
+    <thead><tr><th scope="col"></th><th scope="col" class="num">Réservé</th><th scope="col" class="num">Limite</th><th scope="col" class="num">Utilisé</th><th scope="col" class="num">Pic 7 j</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">{{ icon("memory") }} Mémoire</th><td class="num">{{ r.memRequest | mem }}</td><td class="num">{{ r.memLimit | mem }}</td><td class="num">{{ r.memUsed | mem }}</td><td class="num">{{ r.memPeak7d | mem }}</td></tr>
+      <tr><th scope="row">{{ icon("cpu") }} CPU</th><td class="num">{{ r.cpuRequest | cpu }}</td><td class="num">{{ r.cpuLimit | cpu }}</td><td class="num">{{ r.cpuUsed | cpu }}</td><td class="num">{{ r.cpuPeak7d | cpu }}</td></tr>
+    </tbody>
+  </table>
+  {% set targets = steps | selectattr("target") | list %}
+  {% if targets %}
+  <h3>{{ "Ce qui revient" if app.state == "off" else "Ce qui passe à 0" }}</h3>
+  <ul class="targets">{% for s in targets %}<li><code>{{ s.target.kind }} {{ s.target.namespace }}/{{ s.target.name }}</code>{% if s.action == "suspend" %} <small>{{ "suspendu" if s.value else "repris" }}</small>{% elif app.state == "off" %} <small>{{ s.value }} réplica{{ "s" if s.value != 1 }}</small>{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  <h3>Pods <small>{{ r.podsReady }}/{{ r.podsExpected }} prêts{% if r.jobsRunning %}, {{ r.jobsRunning }} job{{ "s" if r.jobsRunning > 1 }} en cours{% endif %}</small></h3>
+  {% if pods %}<ul class="pods">{% for p in pods %}<li><code>{{ p.metadata.name }}</code> <small>{{ (p.status or {}).phase }}</small></li>{% endfor %}</ul>{% else %}<p class="empty">Aucun pod.</p>{% endif %}
+  <h3>Historique</h3>
+  {% if entries %}<ul class="history-list">{% for e in entries %}<li><time datetime="{{ e.at }}">{{ e.at | when }}</time> {{ ACTION_WORDS[e.action] }} par {{ e.user }} : {{ STATE_WORDS.get(e.result, e.result) }} ({{ e.duration_s | round | int }} s)</li>{% endfor %}</ul>{% else %}<p class="empty">Aucune action.</p>{% endif %}
+</div>

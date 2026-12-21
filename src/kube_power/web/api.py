@@ -62,6 +62,7 @@ def _app_dict(request: Request, app: App) -> dict:
         "cluster": app.cluster,
         "name": app.name,
         "namespace": app.namespace,
+        "namespaces": sorted({w.namespace for w in app.workloads}),  # of its workloads
         "kind": app.kind.value,
         "state": app.state.value,
         "reason": app.reason,

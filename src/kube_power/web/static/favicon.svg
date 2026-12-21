@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="kube-power">
+  <!-- Heptagon (Kubernetes) with a power button -->
+  <path d="M32 2.5 55.6 13.9 61.4 39.4 45.1 59.9H18.9L2.6 39.4 8.4 13.9Z" fill="#1f9d63"/>
+  <path d="M32 15v15" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <path d="M42.6 21.4a15 15 0 1 1-21.2 0" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/>
+</svg>
