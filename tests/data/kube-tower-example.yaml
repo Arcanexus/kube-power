@@ -1,0 +1,40 @@
+# The clusters and auth sections of kube-tower's documented example config (docs/configuration.md),
+# copied unchanged: kube-power reads them as they are.
+clusters:
+  inCluster: true              # scan the cluster kube-tower runs in
+  inClusterName: in-cluster
+  namespace: ""                # where cluster Secrets live (default: pod namespace)
+  secretNames: []              # cluster Secrets of that namespace, read by name
+  listSecrets: false           # also list the labelled ones (reads every Secret of the namespace)
+  secretLabelSelector: kube-tower.arcanexus.com/secret-type=cluster
+  useArgocdSecrets: false      # also use ArgoCD cluster Secrets
+  argocdNamespace: argocd
+  argocdSecretNames: []        # ArgoCD cluster Secrets read by name; empty: listed (every Secret of argocd)
+  requestTimeout: 30
+  execCommands: []             # commands kubeconfig exec plugins may run (EKS, GKE, AKS), see clusters.md
+  nodePoolLabels:              # node labels naming the node group of a node (Clusters page), first found wins
+    - eks.amazonaws.com/nodegroup
+    - cloud.google.com/gke-nodepool
+    - kubernetes.azure.com/agentpool
+    - karpenter.sh/nodepool
+    - node.kubernetes.io/pool
+auth:                          # login on the UI and the API, see authentication.md
+  enabled: false               # the chart sets true (auth.enabled, on by default)
+  admin: true                  # built-in admin account, password in the auth Secret (admin.password)
+  users: []                    # local accounts: name, role (readonly | admin | a role of roles), passwordFile or passwordEnv
+  roles: {}                    # other roles, their permissions and clusters, see rbac.md
+  anonymousRole: ""            # "" (login required) | readonly | a role of roles
+  sessionDuration: 24h
+  secretName: kube-tower-auth  # admin.password and session.key, created with random values when missing
+  secretDir: /etc/kube-tower/auth
+  metricsPublic: true          # false: /metrics needs the Basic auth of a local account
+  summaryPublic: false         # true: /api/summary open without login (see dashboards.md)
+  apiKeys: []                  # API keys: name, role, keyFile or keyEnv, expires, see authentication.md#api-keys
+  url: ""                      # URL users open kube-tower with (needed by the SSO)
+  oidc:                        # single sign-on, see authentication.md#single-sign-on-oidc
+    issuer: ""                 # empty: no SSO
+    clientId: ""               # empty: from $KUBE_TOWER_OIDC_CLIENT_ID (the chart reads it from auth.oidc.existingSecret)
+    adminGroups: []
+    roleGroups: {}             # {role: [groups]}
+    defaultRole: readonly
+  dexUrl: ""                   # Dex served on <url>api/dex (Helm chart: dex.enabled)

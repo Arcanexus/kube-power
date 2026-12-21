@@ -1,0 +1,105 @@
+name: Tests
+
+# Runs on its own (status badge, coverage badge) and is also called by docker-publish.yml
+# so that the image is only built when tests pass.
+on:
+  push:
+    branches: ["main"]
+    # The coverage badge commit changes only this file: no run for it
+    paths-ignore: [".github/badges/**"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+          cache: pip
+          cache-dependency-path: |
+            src/requirements.txt
+            tests/requirements.txt
+      - name: Install dependencies
+        run: |
+          pip install -U pip
+          pip install -r src/requirements.txt -r tests/requirements.txt
+      - name: Lint
+        run: |
+          ruff format --check .
+          ruff check .
+      - name: Run tests with coverage
+        # Fails under the coverage threshold set in pyproject.toml ([tool.coverage.report] fail_under)
+        run: pytest
+      - name: Coverage summary
+        if: always()
+        run: |
+          if [ -f .coverage ]; then
+            echo "## Test coverage" >> "$GITHUB_STEP_SUMMARY"
+            python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: |
+            htmlcov/
+            coverage.xml
+          if-no-files-found: ignore
+      - name: Coverage badge data
+        id: badge
+        run: |
+          python - <<'PY'
+          import json, os, xml.etree.ElementTree as ET
+          rate = float(ET.parse("coverage.xml").getroot().get("line-rate")) * 100
+          color = "brightgreen" if rate >= 90 else "green" if rate >= 80 else "yellow" if rate >= 70 else "red"
+          json.dump({"schemaVersion": 1, "label": "coverage", "message": f"{rate:.0f}%", "color": color}, open("coverage-badge.json", "w"))
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-badge
+          path: coverage-badge.json
+
+  # Commits the coverage badge data to main (.github/badges/coverage.json), read by the README
+  # badge through shields.io. Only commits when the value changes. Pushes made with GITHUB_TOKEN
+  # never trigger workflows, so this cannot loop. Workflows on main also ignore pushes that only
+  # change .github/badges (paths-ignore). No [skip ci] in the message: on a tagged commit it would
+  # also skip the tag push workflows, while paths-ignore never applies to tags.
+  coverage-badge:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow == 'Tests'
+    needs: python
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage-badge
+      - name: Commit badge to main
+        run: |
+          mkdir -p .github/badges
+          mv coverage-badge.json .github/badges/coverage.json
+          if git diff --quiet -- .github/badges/coverage.json && git ls-files --error-unmatch .github/badges/coverage.json >/dev/null 2>&1; then
+            echo "Coverage unchanged, nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/badges/coverage.json
+          git commit -q -m "Update coverage badge"
+          # main may have moved while the tests were running
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
+
