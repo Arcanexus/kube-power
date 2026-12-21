@@ -11,7 +11,7 @@ database and can restart at any time.
 | --- | --- | --- | --- |
 | simple | default | the Deployments and StatefulSets of the Application's `status.resources` to 0, its CronJobs `suspend: true` | the previous replicas and `suspend` back (StatefulSets first), then auto-sync |
 | operator | `operators.<app>` in the config | the operator first, waiting for its pods to go, then every Deployment and StatefulSet of the recipe's namespaces to 0, including those the operator created | StatefulSets (databases) first, then Deployments, then the operator, then auto-sync |
-| protected | `argocd`, `kube-power` and the apps of `protected` | no switch | - |
+| protected | `argocd`, `kube-power`, the apps of `protected`, and any app with a resource in Argo CD's namespace, kube-power's own or `protectedNamespaces` | no switch (an app stopped before it became protected can still be started) | - |
 | unstoppable | a DaemonSet or a HorizontalPodAutoscaler in the app | no switch, the reason is shown | - |
 
 An operator recipe can refuse a stop while a pod of its namespaces carries a label (`blockIfPods`), for
