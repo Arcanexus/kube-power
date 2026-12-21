@@ -1,0 +1,58 @@
+{% from "_macros.html" import icon %}<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>try { const theme = localStorage.getItem("kp-theme"); if (theme) document.documentElement.dataset.theme = theme; } catch (e) {}</script>
+  <title>kube-power · {{ title | default("") }}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ asset("favicon.svg") }}">
+  <link rel="stylesheet" href="{{ asset("kube-power.css") }}">
+  <script src="{{ asset("kube-power.js") }}" defer></script>
+</head>
+<body data-view="{{ view }}">
+  <a class="skip-link" href="#main">Aller au contenu</a>
+  <header class="topbar">
+    <a class="brand" href="./{{ query }}" data-home aria-label="kube-power, accueil"><img src="{{ asset("logo.svg") }}" alt="" width="32" height="32"><span>kube-power</span></a>
+    <form class="cluster-select" method="get" action="{{ view }}">
+      <label class="visually-hidden" for="cluster">Cluster</label>
+      <select id="cluster" name="cluster" data-autosubmit>
+        <option value="">Tous les clusters</option>
+        {% for c in visible_clusters %}<option value="{{ c }}" {% if c == cluster %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+      <noscript><button type="submit">Afficher</button></noscript>
+    </form>
+    <nav class="views" aria-label="Vues">
+      {% for key in ("cards", "table", "nodes") %}{% set label, ico = VIEW_LABELS[key] %}
+      <a class="view-link" href="{{ key }}{{ query }}" aria-label="Vue {{ label | lower }}" title="{{ label }}" {% if view == key %}aria-current="page"{% endif %} data-view-link="{{ key }}">{{ icon(ico) }}<span>{{ label }}</span></a>
+      {% endfor %}
+    </nav>
+    <div class="topbar-end">
+      <span class="live" data-live title="Les états arrivent en direct"><span class="live-dot" aria-hidden="true"></span><span data-live-text>en direct</span></span>
+      <a class="icon-link" href="history{{ query }}" aria-label="Historique" title="Historique" {% if view == "history" %}aria-current="page"{% endif %}>{{ icon("history") }}</a>
+      <details class="user-menu">
+        {% set user = current_user() %}
+        <summary aria-label="Menu utilisateur" title="Menu utilisateur">{{ icon("user") }}<span class="user-name">{{ user.name if user else "" }}</span></summary>
+        <div class="menu">
+          {% if user and user.source != "anonymous" %}<p>{{ user.name }} <small>{{ user.role }}</small></p>{% endif %}
+          <button type="button" class="outline secondary" data-theme-toggle aria-label="Changer de thème">{{ icon("theme-auto", "theme-auto") }}{{ icon("sun", "theme-light") }}{{ icon("moon", "theme-dark") }}<span>Thème</span></button>
+          {% if login_enabled %}
+          {% if user and user.source != "anonymous" %}
+          <form method="post" action="logout"><button type="submit" class="outline secondary" aria-label="Se déconnecter">{{ icon("log-out") }}<span>Se déconnecter</span></button></form>
+          {% else %}
+          <a role="button" class="outline" href="login" aria-label="Se connecter pour éteindre et allumer">{{ icon("lock") }}<span>Se connecter</span></a>
+          {% endif %}
+          {% endif %}
+          <p class="version"><small>kube-power {{ version }}</small></p>
+        </div>
+      </details>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+  <div class="visually-hidden" aria-live="polite" id="announce"></div>
+  <div class="toast" role="alert" id="toast" hidden></div>
+  <dialog id="confirm" aria-labelledby="confirm-title"></dialog>
+  <aside id="detail" class="drawer" aria-label="Détails" hidden></aside>
+</body>
+</html>

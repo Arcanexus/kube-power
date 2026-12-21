@@ -70,13 +70,6 @@ def _reset_executor():
     HoldExecutor.runs, HoldExecutor.gate = [], None
 
 
-@pytest.fixture
-def secret_dir(tmp_path):
-    (tmp_path / "admin.password").write_text("s3cret\n")
-    (tmp_path / "session.key").write_text("k" * 40)
-    return tmp_path
-
-
 def _settings(secret_dir=None, **auth):
     settings = Settings()
     settings.protected = ["argocd", "kube-power"]

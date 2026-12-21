@@ -1,0 +1,54 @@
+{% macro icon(name, cls="") -%}
+<svg class="icon {{ cls }}" aria-hidden="true"><use href="{{ asset('icons.svg') }}#i-{{ name }}"></use></svg>
+{%- endmacro %}
+
+{# State: an icon and a word, never only a colour. #}
+{% macro state(app) -%}
+<span class="state state-{{ app.state }}" data-state-label>{{ icon(STATE_ICONS[app.state], "state-icon") }}<span class="state-word">{{ STATE_WORDS[app.state] }}</span></span>
+{%- endmacro %}
+
+{# The switch of an app, or why it has none. #}
+{% macro switch(app) -%}
+{% if app.kind == "protected" %}
+<span class="no-switch" title="Protégée : kube-power ne l'éteint jamais">{{ icon("lock") }}<span>Protégée</span></span>
+{% elif app.kind == "unstoppable" %}
+<span class="no-switch" title="{{ app.reason }}">{{ icon("ban") }}<span>Pas d'interrupteur</span></span>
+{% else %}
+{% set on = app.state != "off" %}
+{% set verb = "Éteindre" if on else "Allumer" %}
+{% set busy = app.state in ("stopping", "starting") %}
+<span class="switch-box">
+<button type="button" role="switch" class="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="{{ verb }} {{ app.name }}"
+  data-action="{{ 'stop' if on else 'start' }}"{% if not can("power") %} disabled title="{{ READONLY }}"{% elif busy %} disabled title="Une action est en cours"{% else %} title="{{ verb }} {{ app.name }}"{% endif %}><span class="knob"></span></button>
+{% if not can("power") %}<small class="readonly-note">{{ READONLY }}</small>{% endif %}
+</span>
+{% endif %}
+{%- endmacro %}
+
+{# Retry an interrupted action, start again an app in error. #}
+{% macro retry(app) -%}
+{% if can("power") and app.state == "interrupted" and app.retry %}
+<button type="button" class="small outline" data-action="{{ app.retry }}" aria-label="Reprendre l'{{ ACTION_WORDS[app.retry] }} de {{ app.name }}">{{ icon("retry") }}<span>Reprendre</span></button>
+{% elif can("power") and app.state == "error" and app.kind in ("simple", "operator") %}
+<button type="button" class="small outline" data-action="start" aria-label="Rallumer {{ app.name }}">{{ icon("retry") }}<span>Rallumer</span></button>
+{% endif %}
+{%- endmacro %}
+
+{% macro chips(app) -%}
+{% set r = app.resources %}
+<ul class="chips">
+  <li title="Mémoire réservée">{{ icon("memory") }}<span class="visually-hidden">Mémoire réservée</span><span data-field="memRequest">{{ r.memRequest | mem }}</span></li>
+  <li title="CPU réservé">{{ icon("cpu") }}<span class="visually-hidden">CPU réservé</span><span data-field="cpuRequest">{{ r.cpuRequest | cpu }}</span></li>
+  <li title="Pods prêts / attendus">{{ icon("box") }}<span class="visually-hidden">Pods prêts sur attendus</span><span data-field="pods">{{ r.podsReady }}/{{ r.podsExpected }}</span></li>
+  <li title="Jobs en cours"{% if not r.jobsRunning %} hidden{% endif %} data-chip="jobs">{{ icon("jobs") }}<span class="visually-hidden">Jobs en cours</span><span data-field="jobsRunning">{{ r.jobsRunning }}</span></li>
+</ul>
+{%- endmacro %}
+
+{% macro links(app) -%}
+{% if app.argocdUrl %}<a class="icon-link" href="{{ app.argocdUrl }}" target="_blank" rel="noopener" aria-label="Ouvrir {{ app.name }} dans Argo CD" title="Ouvrir {{ app.name }} dans Argo CD">{{ icon("argo") }}</a>{% endif %}
+{% if app.ingressUrl %}<a class="icon-link" href="{{ app.ingressUrl }}" target="_blank" rel="noopener" aria-label="Ouvrir {{ app.name }}" title="Ouvrir {{ app.name }}">{{ icon("external-link") }}</a>{% endif %}
+{%- endmacro %}
+
+{% macro since(app) -%}
+{% if app.by and app.state != "on" %}<small class="since">par {{ app.by }}{% if app.at %}, <time datetime="{{ app.at }}">{{ app.at | when }}</time>{% endif %}</small>{% endif %}
+{%- endmacro %}

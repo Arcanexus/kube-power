@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% set title = "cartes" %}
+{% block content %}
+<div class="toolbar">
+  <h1>Applications</h1>
+  <form method="get" action="cards" class="group-by">
+    {% if cluster %}<input type="hidden" name="cluster" value="{{ cluster }}">{% endif %}
+    <label for="group">Grouper par</label>
+    <select id="group" name="group" data-autosubmit>
+      {% for key, label in group_names.items() %}<option value="{{ key }}" {% if key == group %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+{% for name, apps in groups %}
+<section class="group" aria-labelledby="group-{{ loop.index }}">
+  <h2 id="group-{{ loop.index }}">{{ name }} <small>{{ apps | length }}</small></h2>
+  <div class="cards">
+    {% for app in apps %}{% include "_app_card.html" %}{% endfor %}
+  </div>
+</section>
+{% else %}
+<p class="empty">Aucune application Argo CD sur {{ cluster or "ces clusters" }}.</p>
+{% endfor %}
+{% endblock %}

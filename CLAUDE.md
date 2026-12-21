@@ -20,7 +20,8 @@ kube-power turns Argo CD applications off and on by hand to free cluster resourc
 - Tests first (they fail, then pass); coverage stays at 90 % or more.
 - `CHANGELOG.md` `[Unreleased]` updated.
 - `docs/` updated when behavior changes; the chart and `docs/chart-values.md` when values change.
-- README.md, `site/` and the screenshots reviewed and updated; only the screenshots showing what changed are taken again.
+- README.md, `site/` and the screenshots reviewed and updated; only the screenshots showing what changed are taken again
+  (`CHROMIUM=/opt/pw-browsers/chromium python .github/scripts/screenshots.py <names>`, demo data, no cluster needed).
 - One version for app, image and chart: `pyproject.toml` version = `Chart.yaml` `version` = `appVersion`.
 - Names: package `kube_power`, image `ghcr.io/arcanexus/kube-power`, chart `oci://ghcr.io/arcanexus/charts/kube-power`,
   annotations and labels `power.arcanexus.com/*`, metrics `kube_power_*`.

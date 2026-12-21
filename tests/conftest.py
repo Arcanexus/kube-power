@@ -133,3 +133,11 @@ def ops():
 @pytest.fixture
 def clock():
     return FakeClock()
+
+
+@pytest.fixture
+def secret_dir(tmp_path):
+    """The auth Secret mounted: admin password s3cret."""
+    (tmp_path / "admin.password").write_text("s3cret\n")
+    (tmp_path / "session.key").write_text("k" * 40)
+    return tmp_path

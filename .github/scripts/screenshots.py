@@ -1,0 +1,302 @@
+"""Screenshots of the UI for docs/images/, from a demo app fed with sample clusters (no cluster needed).
+
+    python .github/scripts/screenshots.py            # every screenshot
+    python .github/scripts/screenshots.py cards nodes  # only these (take again only what changed)
+    python .github/scripts/screenshots.py --serve      # the demo app on http://127.0.0.1:8765 to try it by hand
+
+Needs Playwright with Chromium (pip install playwright && playwright install chromium) besides the test requirements.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import os
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import uvicorn
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+
+from kube_power import annotations as ann  # noqa: E402
+from kube_power.clusters import Cluster  # noqa: E402
+from kube_power.config import ArgocdSettings, AuthSettings, OperatorRecipe, Settings  # noqa: E402
+from kube_power.history import Entry  # noqa: E402
+from kube_power.model import AppState  # noqa: E402
+from kube_power.resources import requests_annotation  # noqa: E402
+from kube_power.state import EventHub, StateCache  # noqa: E402
+from kube_power.web.app import create_app  # noqa: E402
+
+IMAGES = ROOT / "docs" / "images"
+PORT = 8765
+GI = 1024**3
+
+
+def application(name, ns, kinds, category="", state="", by="", url="", at="2026-12-21T09:12:00Z"):
+    annotations = {}
+    if state:
+        annotations.update({ann.STATE: state, ann.BY: by, ann.AT: at})
+    return {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "Application",
+        "metadata": {
+            "name": name,
+            "namespace": "argocd",
+            "labels": {ann.CATEGORY: category} if category else {},
+            "annotations": annotations,
+        },
+        "spec": {
+            "destination": {"server": "https://kubernetes.default.svc", "namespace": ns},
+            "syncPolicy": {"automated": {"selfHeal": True}},
+        },
+        "status": {
+            "resources": [{"group": "apps", "kind": k, "namespace": ns, "name": n} for k, n in kinds],
+            "sync": {"status": "Synced"},
+            "health": {"status": "Healthy"},
+            "summary": {"externalURLs": [url]} if url else {},
+        },
+    }
+
+
+def workload(kind, ns, name, replicas=1, annotations=None):
+    obj = {"kind": kind, "metadata": {"name": name, "namespace": ns, "annotations": dict(annotations or {}), "labels": {}}}
+    if kind == "CronJob":
+        obj["spec"] = {"suspend": bool(annotations)}
+    else:
+        obj["spec"] = {"replicas": replicas, "selector": {"matchLabels": {"app": name}}}
+        obj["status"] = {"readyReplicas": replicas}
+    return obj
+
+
+def pod(name, ns, app, node, cpu="250m", memory="512Mi", job=False, phase="Running"):
+    meta = {"name": name, "namespace": ns, "labels": {"app": app}}
+    if job:
+        meta["ownerReferences"] = [{"kind": "Job", "name": name}]
+    return {
+        "metadata": meta,
+        "spec": {
+            "nodeName": node,
+            "containers": [
+                {"name": "main", "resources": {"requests": {"cpu": cpu, "memory": memory}, "limits": {"memory": memory}}}
+            ],
+        },
+        "status": {"phase": phase, "containerStatuses": [{"ready": True}]},
+    }
+
+
+def node(name, cpu="8", memory="16Gi"):
+    return {"metadata": {"name": name, "labels": {}}, "status": {"allocatable": {"cpu": cpu, "memory": memory}}}
+
+
+class Source:
+    def __init__(self, applications, workloads, pods, nodes):
+        self.objects = {"Application": applications, "Deployment": [], "StatefulSet": [], "CronJob": []}
+        for w in workloads:
+            self.objects[w["kind"]].append(w)
+        self.pods_list, self.nodes_list = pods, nodes
+
+    def list(self, kind):
+        return copy.deepcopy(self.objects.get(kind, [])), "1"
+
+    def watch(self, kind, resource_version):
+        yield from ()
+
+    def pods(self):
+        return copy.deepcopy(self.pods_list)
+
+    def nodes(self):
+        return self.nodes_list
+
+    def metrics(self, namespaces):
+        return {}
+
+    def prometheus(self):
+        return None
+
+    def ops(self):
+        return None
+
+
+def sources() -> dict[str, Source]:
+    off = {ann.REPLICAS: "1"}
+    k3s = Source(
+        [
+            application(
+                "immich",
+                "immich",
+                [("Deployment", "immich-server"), ("StatefulSet", "immich-postgres")],
+                "photos",
+                url="https://photos.example.com/",
+            ),
+            application(
+                "jellyfin", "jellyfin", [("Deployment", "jellyfin")], "media", "off", "alex", "https://media.example.com/"
+            ),
+            application(
+                "paperless",
+                "paperless",
+                [("Deployment", "paperless"), ("StatefulSet", "paperless-db")],
+                "documents",
+                "off",
+                "alex",
+            ),
+            application(
+                "nextcloud",
+                "nextcloud",
+                [("Deployment", "nextcloud"), ("StatefulSet", "nextcloud-db")],
+                "documents",
+                url="https://cloud.example.com/",
+            ),
+            application("awx", "awx", [("Deployment", "awx-operator"), ("StatefulSet", "awx-postgres")], "automatisation"),
+            application("n8n", "n8n", [("Deployment", "n8n")], "automatisation", "stopping", "alex"),
+            application("argocd", "argocd", [("Deployment", "argocd-server")], "plateforme"),
+            application("ingress-nginx", "ingress-nginx", [("Deployment", "ingress-nginx-controller")], "plateforme"),
+            application("node-exporter", "monitoring", [("DaemonSet", "node-exporter")], "plateforme"),
+        ],
+        [
+            workload("Deployment", "immich", "immich-server", 2),
+            workload("StatefulSet", "immich", "immich-postgres"),
+            workload("Deployment", "jellyfin", "jellyfin", 0, off),
+            workload("Deployment", "paperless", "paperless", 0, off),
+            workload("StatefulSet", "paperless", "paperless-db", 0, off),
+            workload("Deployment", "nextcloud", "nextcloud"),
+            workload("StatefulSet", "nextcloud", "nextcloud-db"),
+            workload("Deployment", "awx", "awx-operator"),
+            workload("StatefulSet", "awx", "awx-postgres"),
+            workload("Deployment", "n8n", "n8n"),
+            workload("Deployment", "argocd", "argocd-server"),
+            workload("Deployment", "ingress-nginx", "ingress-nginx-controller"),
+        ],
+        [
+            pod("immich-server-1", "immich", "immich-server", "k3s-1", "500m", "2Gi"),
+            pod("immich-server-2", "immich", "immich-server", "k3s-2", "500m", "2Gi"),
+            pod("immich-postgres-0", "immich", "immich-postgres", "k3s-1", "250m", "1Gi"),
+            pod("nextcloud-1", "nextcloud", "nextcloud", "k3s-2", "500m", "1536Mi"),
+            pod("nextcloud-db-0", "nextcloud", "nextcloud-db", "k3s-2", "250m", "1Gi"),
+            pod("awx-operator-1", "awx", "awx-operator", "k3s-1", "100m", "256Mi"),
+            pod("awx-postgres-0", "awx", "awx-postgres", "k3s-1", "250m", "1Gi"),
+            pod("awx-job-42", "awx", "awx-job", "k3s-2", "1", "2Gi", job=True),
+            pod("n8n-1", "n8n", "n8n", "k3s-1", "200m", "768Mi"),
+            pod("argocd-server-1", "argocd", "argocd-server", "k3s-1", "250m", "512Mi"),
+            pod("ingress-1", "ingress-nginx", "ingress-nginx-controller", "k3s-2", "100m", "256Mi"),
+        ],
+        [node("k3s-1", "4", "8Gi"), node("k3s-2", "4", "8Gi")],
+    )
+    for a in k3s.objects["Application"]:
+        if a["metadata"]["name"] == "jellyfin":
+            a["metadata"]["annotations"][ann.REQUESTS] = requests_annotation(1.0, 4 * GI)
+        if a["metadata"]["name"] == "paperless":
+            a["metadata"]["annotations"][ann.REQUESTS] = requests_annotation(0.75, 2 * GI)
+    lab = Source(
+        [application("gitea", "gitea", [("Deployment", "gitea")], "dev", url="https://git.example.com/")],
+        [workload("Deployment", "gitea", "gitea")],
+        [pod("gitea-1", "gitea", "gitea", "lab-1", "250m", "512Mi")],
+        [node("lab-1", "2", "4Gi")],
+    )
+    return {"k3s": k3s, "lab": lab}
+
+
+class History:
+    def list(self, cluster=None, app=None, user=None):
+        entries = [
+            Entry("2026-12-21T09:12:00Z", "k3s", "jellyfin", "stop", "alex", "off", 34.0),
+            Entry("2026-12-21T09:13:00Z", "k3s", "paperless", "stop", "alex", "off", 51.0),
+            Entry("2026-12-20T18:40:00Z", "k3s", "immich", "start", "alex", "on", 96.0),
+            Entry("2026-12-20T08:05:00Z", "k3s", "immich", "stop", "camille", "off", 41.0),
+        ]
+        return [e for e in entries if (cluster in (None, e.cluster)) and (app in (None, e.app)) and (user in (None, e.user))]
+
+
+class Registry:
+    def __init__(self):
+        argocd = ArgocdSettings(url="https://argocd.example.com/")
+        self.by_name = {
+            "k3s": Cluster("k3s", "https://k3s", "secret", None, argocd=argocd),
+            "lab": Cluster("lab", "https://lab", "secret", None),
+        }
+
+    def clusters(self):
+        return list(self.by_name.values())
+
+    def get(self, name):
+        return self.by_name.get(name)
+
+
+def demo_app(auth: bool = False):
+    settings = Settings()
+    settings.protected = ["argocd", "kube-power", "ingress-nginx"]
+    settings.operators = {"awx": OperatorRecipe(namespaces=["awx"], operator_selector="", block_if_pods="app=awx-job")}
+    if auth:
+        secrets = Path(tempfile.mkdtemp())
+        (secrets / "admin.password").write_text("demo")
+        (secrets / "session.key").write_text("k" * 40)
+        settings.auth = AuthSettings(enabled=True, secret_dir=str(secrets))
+    data = sources()
+    cache = StateCache(Registry(), settings, EventHub(), source_factory=lambda cluster, registry: data[cluster.name])
+    cache.attach()
+    for name in data:
+        cache.resync(name)
+        cache.stores[name].nodes = data[name].nodes()  # read by the refresh loop in the real app
+    cache.running[("k3s", "n8n")] = AppState.STOPPING  # an action that runs, not an interrupted one
+    cache.rebuild("k3s")
+    return create_app(settings, cache, history=History(), background=False)
+
+
+def serve(app, port):
+    server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.05)
+    return server
+
+
+# name: (path, width, height, theme, action)
+SHOTS = {
+    "cards": ("cards", 1280, 900, "light", None),
+    "table": ("table", 1280, 720, "light", None),
+    "nodes": ("nodes", 1280, 640, "light", None),
+    "detail": ("cards", 1280, 900, "light", "detail"),
+    "confirm": ("cards", 1280, 900, "light", "confirm"),
+    "dark": ("cards", 1280, 900, "dark", None),
+    "phone": ("cards", 390, 844, "light", None),
+    "login": ("login", 1280, 720, "light", None),
+}
+
+
+async def shoot(names):
+    from playwright.async_api import async_playwright
+
+    IMAGES.mkdir(parents=True, exist_ok=True)
+    serve(demo_app(), PORT)
+    serve(demo_app(auth=True), PORT + 1)
+    async with async_playwright() as p:
+        # CHROMIUM: a Chromium already installed (else the one of `playwright install chromium`)
+        browser = await p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
+        for name in names:
+            path, width, height, theme, action = SHOTS[name]
+            page = await browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2)
+            await page.add_init_script(f"localStorage.setItem('kp-theme', '{theme}')")
+            port = PORT + 1 if name == "login" else PORT
+            await page.goto(f"http://127.0.0.1:{port}/{path}")
+            if action == "detail":
+                await page.click('[data-app="k3s/immich"] [data-detail]')
+                await page.wait_for_selector("#detail .detail")
+            elif action == "confirm":
+                await page.click('[data-app="k3s/immich"] [role=switch]')
+                await page.wait_for_selector("#confirm[open] [data-confirm]")
+            await page.wait_for_timeout(300)
+            await page.screenshot(path=str(IMAGES / f"{name}.png"))
+            await page.close()
+            print(f"docs/images/{name}.png")
+        await browser.close()
+
+
+if __name__ == "__main__":
+    if "--serve" in sys.argv:
+        uvicorn.run(demo_app(), port=PORT)
+    else:
+        asyncio.run(shoot([a for a in sys.argv[1:] if a in SHOTS] or list(SHOTS)))
