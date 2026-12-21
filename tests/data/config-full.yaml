@@ -1,0 +1,41 @@
+logs:
+  level: DEBUG
+protected: [authentik, traefik]
+timeouts:
+  stop: 5m
+  start: 15m
+historySize: 50
+operators:
+  ascender:
+    operatorKind: Deployment
+    operatorNamespace: ascender
+    operatorSelector: control-plane=controller-manager
+    namespaces: [ascender]
+    blockIfPods: ansible-awx-job-id
+clusters:
+  inClusterName: k3s
+  secretNames: [cluster-lab]
+  argocd:
+    namespace: argocd
+    url: https://argocd.example.com
+  prometheus:
+    url: http://prometheus-operated.monitoring:9090
+  overrides:
+    lab:
+      argocd:
+        cluster: k3s
+        namespace: argocd
+        url: https://argocd.example.com
+      prometheus:
+        url: ""
+auth:
+  enabled: true
+  roles:
+    lab-operators:
+      permissions: [power, logs]
+      clusters: [lab]
+  apiKeys:
+    - name: homepage
+      role: readonly
+      keyEnv: HOMEPAGE_KEY
+      expires: 2027-06-30
