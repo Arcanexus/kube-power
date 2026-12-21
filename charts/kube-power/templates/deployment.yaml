@@ -1,0 +1,170 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kube-power.fullname" . }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # An action runs in the pod that received it: never two pods at once
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "kube-power.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kube-power.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "kube-power.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: kube-power
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - name: KUBE_POWER_CONFIG
+              value: /etc/kube-power/config.yaml
+            - name: KUBE_POWER_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            {{- with and .Values.auth.enabled .Values.auth.oidc.issuer (not .Values.dex.enabled) (include "kube-power.oidcSecretName" .) }}
+            {{- if not $.Values.auth.oidc.clientId }}
+            - name: KUBE_POWER_OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.auth.oidc.clientIdKey | default "clientId" }}
+            {{- end }}
+            - name: KUBE_POWER_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.auth.oidc.clientSecretKey | default "clientSecret" }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/kube-power/config.yaml
+              subPath: config.yaml
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.auth.enabled }}
+            - name: auth
+              mountPath: /etc/kube-power/auth
+              readOnly: true
+            {{- range $i, $u := .Values.auth.users }}
+            - name: user-{{ $i }}
+              mountPath: /etc/kube-power/users/{{ $i }}
+              readOnly: true
+            {{- end }}
+            {{- range $i, $k := .Values.auth.apiKeys }}
+            - name: api-key-{{ $i }}
+              mountPath: /etc/kube-power/api-keys/{{ $i }}
+              readOnly: true
+            {{- end }}
+            {{- end }}
+            {{- range $i, $c := .Values.clusters }}
+            {{- if and $c.prometheus $c.prometheus.existingSecret }}
+            - name: prometheus-{{ $i }}
+              mountPath: /etc/kube-power/prometheus/{{ $i }}
+              readOnly: true
+            {{- end }}
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "kube-power.fullname" . }}
+        # The only writable place (temporary certificate files of the cluster clients): no data is kept
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        {{- if .Values.auth.enabled }}
+        # Created by kube-power when missing: optional, the kubelet mounts it once it exists
+        - name: auth
+          secret:
+            secretName: {{ include "kube-power.authSecretName" . }}
+            optional: true
+        {{- range $i, $u := .Values.auth.users }}
+        - name: user-{{ $i }}
+          secret:
+            secretName: {{ $u.existingSecret }}
+        {{- end }}
+        {{- range $i, $k := .Values.auth.apiKeys }}
+        - name: api-key-{{ $i }}
+          secret:
+            secretName: {{ $k.existingSecret }}
+        {{- end }}
+        {{- end }}
+        {{- range $i, $c := .Values.clusters }}
+        {{- if and $c.prometheus $c.prometheus.existingSecret }}
+        - name: prometheus-{{ $i }}
+          secret:
+            secretName: {{ $c.prometheus.existingSecret }}
+        {{- end }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

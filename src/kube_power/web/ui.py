@@ -80,7 +80,7 @@ templates.env.filters.update(mem=mem, cpu=cpu, when=when)
 
 
 class CachedStaticFiles(StaticFiles):
-    """Versioned URLs (asset()) are immutable, the others are checked again each time (like kube-tower)."""
+    """Versioned URLs (asset()) are immutable, the others are checked again each time."""
 
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)

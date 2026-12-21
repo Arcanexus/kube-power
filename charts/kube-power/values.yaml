@@ -1,0 +1,219 @@
+# Adapted from kube-tower's values.yaml: the same keys wherever kube-tower has the same thing.
+image:
+  repository: ghcr.io/arcanexus/kube-power
+  # Empty: the appVersion of the chart
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# One replica: the actions run in the pod that received them (a restart in the middle shows "interrupted").
+replicaCount: 1
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+rbac:
+  # ClusterRole: read the Applications and workloads, patch them (annotations, replicas, suspend, auto-sync),
+  # never delete nor create them. Role in the release namespace: the history ConfigMap, the auth Secret.
+  create: true
+
+# Application settings, rendered into the kube-power ConfigMap (config.yaml). See docs/configuration.md.
+config:
+  # Never switched off, besides argocd and kube-power (always protected)
+  protected: []
+  #  - authentik
+  #  - ingress-nginx
+  #  - external-secrets
+  #  - cert-manager
+  #  - longhorn
+  #  - kube-prometheus-stack
+  # Operator recipes, by Application name (see docs/recipes.md)
+  operators: {}
+  #  awx:
+  #    namespaces: [awx]
+  #    operatorSelector: control-plane=controller-manager
+  #    blockIfPods: ansible-awx-job-id
+  timeouts:
+    stop: 5m
+    start: 10m
+  historySize: 100
+  clusters:
+    inCluster: true
+    # Where the Applications live and the Argo CD UI (links), for every cluster unless clusters[] says otherwise
+    argocd:
+      namespace: argocd
+      url: ""                     # e.g. https://argocd.example.com: each app links to its page
+    prometheus:
+      url: ""                     # e.g. http://prometheus-operated.monitoring:9090: 7-day peaks
+
+# Other clusters (inline credentials or an existing Secret), plus where their Applications
+# live and their Prometheus:
+clusters: []
+#  - name: lab
+#    server: https://lab.example.com:6443
+#    config:
+#      bearerToken: "<token of deploy/remote-cluster-rbac.yaml>"
+#      tlsClientConfig:
+#        caData: "<base64 PEM>"
+#    argocd:
+#      url: https://argocd.lab.example.com
+#      namespace: argocd
+#      cluster: ""                # its Applications are in the Argo CD of this other registered cluster
+#    prometheus:
+#      url: http://prometheus.lab.example.com
+#      existingSecret: lab-prometheus   # Secret holding the Authorization header ("Bearer <token>")
+#      key: authorization
+#  - existingSecret: staging-cluster    # name/server/config or kubeconfig keys
+
+auth:
+  enabled: true
+  # Built-in `admin` account (admin role): its password is the key admin.password of the auth Secret.
+  admin: true
+  # Local accounts, their password in a Secret:
+  #   - name: alice
+  #     role: readonly          # readonly (sees everything), admin (may do everything) or a role of auth.roles
+  #     existingSecret: kube-power-alice
+  #     passwordKey: password
+  users: []
+  # API keys: kp_ followed by 32 to 256 letters, digits, - or _ (echo "kp_$(openssl rand -hex 32)"):
+  #   - name: homepage
+  #     role: readonly
+  #     existingSecret: kube-power-homepage
+  #     key: apiKey
+  #     expires: "2027-06-30"
+  apiKeys: []
+  # Other roles: permissions among power, profiles, logs, settings (or *), clusters as patterns
+  #   lab-ops: {permissions: [power], clusters: [lab]}
+  roles: {}
+  anonymousRole: ""
+  sessionDuration: 24h
+  # Secret with admin.password and session.key; empty: kube-power creates <release>-auth
+  existingSecret: ""
+  # The metrics port without login (Prometheus); false: Basic auth of a local account
+  metricsPublic: true
+  # URL users open kube-power with (OIDC callback: <url>/auth/callback)
+  url: ""
+  oidc:
+    name: SSO                   # login button: "Se connecter avec <name>"
+    issuer: ""                  # empty: no SSO
+    existingSecret: ""          # Secret with the client id and secret
+    clientIdKey: clientId
+    clientSecretKey: clientSecret
+    clientId: ""
+    scopes: [openid, profile, email, groups]
+    usernameClaim: preferred_username
+    groupsClaim: groups
+    adminGroups: []
+    readonlyGroups: []
+    roleGroups: {}
+    defaultRole: readonly
+    caFile: ""
+
+dex:
+  enabled: false
+  name: Dex
+  image:
+    repository: ghcr.io/dexidp/dex
+    tag: v2.46.1
+    pullPolicy: IfNotPresent
+  connectors: []
+  env: []
+  envFrom: []
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  # The metrics port, for Prometheus only: never routed by the ingress
+  metricsPort: 9090
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: kube-power.example.com
+  path: /
+  pathType: Prefix
+  tls: []
+
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 1m
+    scrapeTimeout: ""
+    labels: {}
+    metricRelabelings: []
+
+networkPolicy:
+  enabled: false
+  # Namespace of the ingress controller: the only one that reaches the web port
+  ingressNamespace: kube-system
+  # Namespace of Prometheus: the only one that reaches the metrics port
+  prometheusNamespace: monitoring
+  egress:
+    # Kubernetes API servers (in-cluster and remote), Prometheus, the OIDC provider
+    ports:
+      - port: 443
+        protocol: TCP
+      - port: 6443
+        protocol: TCP
+      - port: 9090
+        protocol: TCP
+    to: []
+    extra: []
+
+podAnnotations: {}
+podLabels: {}
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+startupProbe:
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 60
+livenessProbe:
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+readinessProbe:
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    memory: 256Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

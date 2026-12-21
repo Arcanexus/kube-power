@@ -50,3 +50,10 @@ All notable changes to this project are documented here. The format follows
   protected apps, a detail panel, the history, light and dark themes, a bottom tab bar on phones, icons
   with labels, 44 px targets and reduced motion. Screenshots in `docs/images/` from
   `.github/scripts/screenshots.py` (demo data, no cluster needed). Docs: `docs/ui.md`.
+- Entrypoint `python -m kube_power.main`: the UI and API on port 8080, Prometheus metrics on port 9090
+  (`kube_power_app_state`, `kube_power_actions_total`, `kube_power_freed_memory_bytes`,
+  `kube_power_freed_cpu_cores`, `kube_power_cluster_reachable`; Basic auth when `auth.metricsPublic` is false).
+- Image `ghcr.io/arcanexus/kube-power` (non-root user 65532, read-only root filesystem with `/tmp` only) and
+  Helm chart `oci://ghcr.io/arcanexus/charts/kube-power`: ClusterRole without `delete` or `create` on
+  workloads, Role limited to the history ConfigMap and the named Secrets, NetworkPolicy, ServiceMonitor,
+  Ingress, optional Dex, cluster Secrets from values. Docs: `docs/chart-values.md`.

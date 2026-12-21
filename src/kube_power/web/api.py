@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from kube_power import annotations as ann
 from kube_power.classify import Step, blockers, start_plan, stop_plan
+from kube_power.metrics import ACTIONS
 from kube_power.model import App, AppState
 from kube_power.state import EventHub, StateCache
 from kube_power.web import login
@@ -163,12 +164,13 @@ async def plan(request: Request, cluster: str, name: str) -> dict:
     }
 
 
-async def _run(request: Request, app: App, steps: list[Step], user: str, timeout: int, freed) -> None:
+async def _run(request: Request, app: App, action: str, steps: list[Step], user: str, timeout: int, freed) -> None:
     cache = _cache(request)
     key = (app.cluster, app.name)
     try:
         executor = request.app.state.executor(cache.ops(app.cluster))
-        await executor.run(app, steps, user, timeout, freed)
+        result = await executor.run(app, steps, user, timeout, freed)
+        ACTIONS.labels(app.cluster, app.name, action, AppState(result).value).inc()
     except Exception:
         log.exception("%s/%s: the action failed", app.cluster, app.name)
     finally:
@@ -200,7 +202,7 @@ async def _act(request: Request, cluster: str, name: str, action: str) -> JSONRe
     cache.running[(cluster, name)] = state
     cache.rebuild(cluster)
     log.info("%s %s/%s", action, cluster, name, extra={"user": username, "event": "request"})
-    task = asyncio.create_task(_run(request, app, steps, username, timeout, freed))
+    task = asyncio.create_task(_run(request, app, action, steps, username, timeout, freed))
     tasks: set = request.app.state.tasks
     tasks.add(task)
     task.add_done_callback(tasks.discard)

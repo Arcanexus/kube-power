@@ -1,0 +1,77 @@
+{{- /* Adapted from kube-tower's configmap.yaml. Credentials are mounted from Secrets: only their paths go in the config. */ -}}
+{{- $config := deepCopy .Values.config }}
+{{- $clusters := deepCopy ($config.clusters | default dict) }}
+{{- /* Cluster Secrets of clusters[] are read by name; their argocd and prometheus go to clusters.overrides */ -}}
+{{- $secretNames := concat ($clusters.secretNames | default list) (include "kube-power.clusterSecretNames" . | fromJsonArray) | uniq }}
+{{- if $secretNames }}
+{{- $_ := set $clusters "secretNames" $secretNames }}
+{{- end }}
+{{- $overrides := deepCopy ($clusters.overrides | default dict) }}
+{{- range $i, $c := .Values.clusters }}
+{{- if and $c.name (or $c.argocd $c.prometheus) }}
+{{- $override := dict }}
+{{- with $c.argocd }}
+{{- $_ := set $override "argocd" . }}
+{{- end }}
+{{- with $c.prometheus }}
+{{- $prometheus := omit . "existingSecret" "key" }}
+{{- if .existingSecret }}
+{{- $_ := set $prometheus "authHeaderFile" (printf "/etc/kube-power/prometheus/%d/%s" $i (.key | default "authorization")) }}
+{{- end }}
+{{- $_ := set $override "prometheus" $prometheus }}
+{{- end }}
+{{- $_ := set $overrides $c.name $override }}
+{{- end }}
+{{- end }}
+{{- if $overrides }}
+{{- $_ := set $clusters "overrides" $overrides }}
+{{- end }}
+{{- $_ := set $config "clusters" $clusters }}
+{{- /* Login: the passwords and keys are mounted from Secrets, only their paths go in the config */ -}}
+{{- if .Values.auth.enabled }}
+{{- $users := list }}
+{{- range $i, $u := .Values.auth.users }}
+{{- $name := required (printf "auth.users[%d].name is required" $i) $u.name }}
+{{- $secret := required (printf "auth.users[%d].existingSecret is required (Secret holding the password)" $i) $u.existingSecret }}
+{{- $users = append $users (dict "name" $name "role" ($u.role | default "readonly") "passwordFile" (printf "/etc/kube-power/users/%d/%s" $i ($u.passwordKey | default "password"))) }}
+{{- end }}
+{{- $keys := list }}
+{{- range $i, $k := .Values.auth.apiKeys }}
+{{- $name := required (printf "auth.apiKeys[%d].name is required" $i) $k.name }}
+{{- $secret := required (printf "auth.apiKeys[%d].existingSecret is required (Secret holding the key)" $i) $k.existingSecret }}
+{{- $keys = append $keys (dict "name" $name "role" ($k.role | default "readonly") "keyFile" (printf "/etc/kube-power/api-keys/%d/%s" $i ($k.key | default "apiKey")) "expires" (toString ($k.expires | default ""))) }}
+{{- end }}
+{{- $auth := dict "enabled" true "admin" .Values.auth.admin "users" $users "apiKeys" $keys "roles" (.Values.auth.roles | default dict) "anonymousRole" .Values.auth.anonymousRole "sessionDuration" .Values.auth.sessionDuration "metricsPublic" .Values.auth.metricsPublic "secretName" (include "kube-power.authSecretName" .) "secretDir" "/etc/kube-power/auth" }}
+{{- with .Values.auth.oidc }}
+{{- if .issuer }}
+{{- if not (or .clientId (include "kube-power.oidcSecretName" $)) }}
+{{- fail "auth.oidc.existingSecret is required with auth.oidc.issuer: the Secret holding the client id and the client secret" }}
+{{- end }}
+{{- $oidc := omit . "existingSecret" "clientIdKey" "clientSecretKey" }}
+{{- $_ := set $auth "oidc" $oidc }}
+{{- $_ := set $auth "url" (required "auth.url is required with auth.oidc.issuer: the URL users open kube-power with" $.Values.auth.url) }}
+{{- end }}
+{{- end }}
+{{- if .Values.dex.enabled }}
+{{- $issuer := include "kube-power.dexIssuer" . }}
+{{- $oidc := omit .Values.auth.oidc "existingSecret" "clientIdKey" "clientSecretKey" }}
+{{- $_ := set $oidc "name" .Values.dex.name }}
+{{- $_ := set $oidc "issuer" $issuer }}
+{{- $_ := set $oidc "clientId" "kube-power" }}
+{{- $_ := set $oidc "clientSecretFile" "/etc/kube-power/auth/dex.clientSecret" }}
+{{- $_ := set $oidc "providerUrl" (printf "%s%s" (include "kube-power.dexUrl" .) (urlParse $issuer).path) }}
+{{- $_ := set $auth "oidc" $oidc }}
+{{- $_ := set $auth "url" .Values.auth.url }}
+{{- $_ := set $auth "dexUrl" (include "kube-power.dexUrl" .) }}
+{{- end }}
+{{- $_ := set $config "auth" $auth }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kube-power.fullname" . }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- toYaml $config | nindent 4 }}

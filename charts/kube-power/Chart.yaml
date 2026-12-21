@@ -1,0 +1,19 @@
+apiVersion: v2
+name: kube-power
+description: Turn Argo CD applications off and on, by hand, to free CPU and memory on Kubernetes clusters, without deleting data
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Arcanexus/kube-power
+sources:
+  - https://github.com/Arcanexus/kube-power
+icon: https://raw.githubusercontent.com/Arcanexus/kube-power/main/src/kube_power/web/static/logo.svg
+keywords:
+  - kubernetes
+  - argocd
+  - gitops
+  - power
+  - resources
+maintainers:
+  - name: Arcanexus
+    url: https://github.com/Arcanexus

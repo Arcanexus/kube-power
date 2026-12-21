@@ -1,0 +1,141 @@
+{{- if .Values.rbac.create }}
+{{- $cfg := .Values.config.clusters | default dict }}
+# Read the Applications and their workloads, patch them (annotations, replicas, suspend, auto-sync).
+# No delete and no create on any workload: kube-power never removes nor adds anything.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "kube-power.fullname" . }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["applications"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "deployments/scale", "statefulsets/scale"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list"]
+  # One Event on the Application for each stop and start
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "kube-power.fullname" . }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "kube-power.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kube-power.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+# In its own namespace only: the history ConfigMap, the auth Secret and the cluster Secrets
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "kube-power.fullname" . }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ include "kube-power.historyConfigMapName" . | quote }}]
+    verbs: ["get", "update"]
+  # Kubernetes cannot limit create to a name: the history ConfigMap is created at the first action
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  {{- $secrets := include "kube-power.clusterSecretNames" . | fromJsonArray }}
+  {{- $secrets = concat $secrets ($cfg.secretNames | default list) }}
+  {{- if .Values.auth.enabled }}
+  {{- $secrets = append $secrets (include "kube-power.authSecretName" .) }}
+  {{- end }}
+  {{- if $secrets }}
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: {{ $secrets | uniq | toJson }}
+    verbs: ["get"]
+  {{- end }}
+  {{- if and .Values.auth.enabled (not .Values.auth.existingSecret) }}
+  # The auth Secret is created at the first start (admin password, session key)
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  {{- end }}
+  {{- if $cfg.listSecrets }}
+  # Cluster Secrets found by their label (clusters.listSecrets)
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["list"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kube-power.fullname" . }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "kube-power.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kube-power.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- if $cfg.useArgocdSecrets }}
+---
+# The cluster Secrets of Argo CD (clusters.useArgocdSecrets)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "kube-power.fullname" . }}-argocd-secrets
+  namespace: {{ $cfg.argocdNamespace | default "argocd" }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kube-power.fullname" . }}-argocd-secrets
+  namespace: {{ $cfg.argocdNamespace | default "argocd" }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "kube-power.fullname" . }}-argocd-secrets
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kube-power.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}
