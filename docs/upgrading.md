@@ -1,6 +1,6 @@
 # Upgrading
 
-kube-power has one version for the app, the image and the chart (`0.1.0` = image `0.1.0` = chart `0.1.0`).
+kube-power has one version for the app, the image and the chart (`1.0.0` = image `1.0.0` = chart `1.0.0`).
 Upgrade with Helm (or by changing `targetRevision` if Argo CD deploys kube-power):
 
 ```sh
