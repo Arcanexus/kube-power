@@ -1,0 +1,93 @@
+# An operator that creates a worker Deployment and sets its replicas back to 2 whenever they change: it
+# must be stopped before its worker, and started after it (kube-power's operator recipe).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: operator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: operator
+rules:
+  - apiGroups: [apps]
+    resources: [deployments, deployments/scale]
+    verbs: [get, list, create, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: operator
+subjects:
+  - kind: ServiceAccount
+    name: operator
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: operator
+data:
+  operator.py: |
+    import time
+
+    from kubernetes import client, config
+
+    config.load_incluster_config()
+    apps = client.AppsV1Api()
+    NAMESPACE, REPLICAS = "fake-operator", 2
+    labels = {"app": "worker"}
+    worker = {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": "worker", "labels": labels},
+        "spec": {
+            "replicas": REPLICAS,
+            "selector": {"matchLabels": labels},
+            "template": {
+                "metadata": {"labels": labels},
+                "spec": {"containers": [{"name": "pause", "image": "registry.k8s.io/pause:3.10"}]},
+            },
+        },
+    }
+    while True:
+        try:
+            if apps.read_namespaced_deployment("worker", NAMESPACE).spec.replicas != REPLICAS:
+                print("worker scaled back to", REPLICAS, flush=True)
+                apps.patch_namespaced_deployment_scale("worker", NAMESPACE, {"spec": {"replicas": REPLICAS}})
+        except client.ApiException as exc:
+            if exc.status != 404:
+                print(exc, flush=True)
+            else:
+                print("worker created", flush=True)
+                apps.create_namespaced_deployment(NAMESPACE, worker)
+        time.sleep(3)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: operator
+  labels: {app: operator}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: operator}
+  template:
+    metadata:
+      labels: {app: operator}
+    spec:
+      serviceAccountName: operator
+      containers:
+        - name: operator
+          # The image under test, loaded in kind: it has Python and the kubernetes client
+          image: kube-power:e2e
+          imagePullPolicy: Never
+          command: [python, /operator/operator.py]
+          volumeMounts:
+            - {name: operator, mountPath: /operator}
+      volumes:
+        - name: operator
+          configMap: {name: operator}

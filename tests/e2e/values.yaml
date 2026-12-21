@@ -1,0 +1,15 @@
+# kube-power for the e2e: the image of the commit, loaded in kind.
+image:
+  repository: kube-power
+  tag: e2e
+  pullPolicy: Never
+config:
+  protected: [root]
+  operators:
+    fake-operator:
+      namespaces: [fake-operator]
+      operatorSelector: app=operator
+      blockIfPods: e2e-job-id
+  timeouts:
+    stop: 3m
+    start: 5m
