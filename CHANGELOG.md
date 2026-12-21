@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+`v1.0.0-rc.1` is the first release candidate preparing v1.0.0 (one version, 1.0.0, for the app, the image
+and the chart).
+
 ### Added
 
 - Project skeleton: package `kube_power`, JSON logs, tests pipeline (ruff, pytest, 90 % coverage
