@@ -37,10 +37,12 @@ PORT = 8765
 GI = 1024**3
 
 
-def application(name, ns, kinds, category="", state="", by="", url="", at="2026-12-21T09:12:00Z"):
+def application(name, ns, kinds, category="", state="", by="", url="", at="2026-12-21T09:12:00Z", error=""):
     annotations = {}
     if state:
         annotations.update({ann.STATE: state, ann.BY: by, ann.AT: at})
+    if error:
+        annotations[ann.ERROR] = error
     return {
         "apiVersion": "argoproj.io/v1alpha1",
         "kind": "Application",
@@ -151,11 +153,21 @@ def sources() -> dict[str, Source]:
                 "documents",
                 url="https://cloud.example.com/",
             ),
-            application("awx", "awx", [("Deployment", "awx-operator"), ("StatefulSet", "awx-postgres")], "automatisation"),
-            application("n8n", "n8n", [("Deployment", "n8n")], "automatisation", "stopping", "alex"),
-            application("argocd", "argocd", [("Deployment", "argocd-server")], "plateforme"),
-            application("ingress-nginx", "ingress-nginx", [("Deployment", "ingress-nginx-controller")], "plateforme"),
-            application("node-exporter", "monitoring", [("DaemonSet", "node-exporter")], "plateforme"),
+            application("awx", "awx", [("Deployment", "awx-operator"), ("StatefulSet", "awx-postgres")], "automation"),
+            application("n8n", "n8n", [("Deployment", "n8n")], "automation", "stopping", "alex"),
+            application("argocd", "argocd", [("Deployment", "argocd-server")], "platform"),
+            application("ingress-nginx", "ingress-nginx", [("Deployment", "ingress-nginx-controller")], "platform"),
+            application(
+                "grafana",
+                "grafana",
+                [("Deployment", "grafana")],
+                "platform",
+                "error",
+                "alex",
+                "https://grafana.example.com/",
+                error="Deployment grafana/grafana: 0/1 pods ready after 10 min",
+            ),
+            application("node-exporter", "monitoring", [("DaemonSet", "node-exporter")], "platform"),
         ],
         [
             workload("Deployment", "immich", "immich-server", 2),
@@ -168,6 +180,7 @@ def sources() -> dict[str, Source]:
             workload("Deployment", "awx", "awx-operator"),
             workload("StatefulSet", "awx", "awx-postgres"),
             workload("Deployment", "n8n", "n8n"),
+            workload("Deployment", "grafana", "grafana"),
             workload("Deployment", "argocd", "argocd-server"),
             workload("Deployment", "ingress-nginx", "ingress-nginx-controller"),
         ],
@@ -182,6 +195,7 @@ def sources() -> dict[str, Source]:
             pod("awx-job-42", "awx", "awx-job", "k3s-2", "1", "2Gi", job=True),
             pod("n8n-1", "n8n", "n8n", "k3s-1", "200m", "768Mi"),
             pod("argocd-server-1", "argocd", "argocd-server", "k3s-1", "250m", "512Mi"),
+            pod("grafana-1", "grafana", "grafana", "k3s-2", "100m", "512Mi", phase="Pending"),
             pod("ingress-1", "ingress-nginx", "ingress-nginx-controller", "k3s-2", "100m", "256Mi"),
         ],
         [node("k3s-1", "4", "8Gi"), node("k3s-2", "4", "8Gi")],
@@ -192,11 +206,23 @@ def sources() -> dict[str, Source]:
         if a["metadata"]["name"] == "paperless":
             a["metadata"]["annotations"][ann.REQUESTS] = requests_annotation(0.75, 2 * GI)
     lab = Source(
-        [application("gitea", "gitea", [("Deployment", "gitea")], "dev", url="https://git.example.com/")],
-        [workload("Deployment", "gitea", "gitea")],
-        [pod("gitea-1", "gitea", "gitea", "lab-1", "250m", "512Mi")],
+        [
+            application("gitea", "gitea", [("Deployment", "gitea")], "dev", url="https://git.example.com/"),
+            application("harbor", "harbor", [("Deployment", "harbor")], "dev", "off", "camille", "https://hub.example.com/"),
+            application("renovate", "renovate", [("Deployment", "renovate")], "dev", "starting", "camille"),
+        ],
+        [
+            workload("Deployment", "gitea", "gitea"),
+            workload("Deployment", "harbor", "harbor", 0, off),
+            workload("Deployment", "renovate", "renovate"),
+        ],
+        [
+            pod("gitea-1", "gitea", "gitea", "lab-1", "250m", "512Mi"),
+            pod("renovate-1", "renovate", "renovate", "lab-1", "250m", "768Mi"),
+        ],
         [node("lab-1", "2", "4Gi")],
     )
+    lab.objects["Application"][1]["metadata"]["annotations"][ann.REQUESTS] = requests_annotation(0.5, 1536 * 2**20)
     return {"k3s": k3s, "lab": lab}
 
 
@@ -287,7 +313,7 @@ async def shoot(names):
         browser = await p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
         for name in names:
             path, width, height, theme, action = SHOTS[name]
-            page = await browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2)
+            page = await browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2, locale="en-US")
             await page.add_init_script(f"localStorage.setItem('kp-theme', '{theme}')")
             port = PORT + 1 if name == "login" else PORT
             await page.goto(f"http://127.0.0.1:{port}/{path}")
@@ -296,7 +322,7 @@ async def shoot(names):
                 await page.wait_for_selector("#detail .detail")
             elif action == "confirm":
                 await page.click('[data-app="k3s/immich"] [role=switch]')
-                await page.wait_for_selector("#confirm[open] [data-confirm]")
+                await page.wait_for_selector("[role=switch][data-armed]")
             await page.wait_for_timeout(300)
             await page.screenshot(path=str(IMAGES / f"{name}.png"))
             await page.close()

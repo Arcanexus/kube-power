@@ -17,7 +17,7 @@ Stop or start again: every step can be replayed, the saved replicas are never ov
 
 ## An app is "interrompue"
 
-kube-power restarted in the middle of an action. Open it and click **Reprendre**: the action is finished
+kube-power restarted in the middle of an action. Open it and click **Resume**: the action is finished
 from where it was.
 
 ## Argo CD started the app again by itself

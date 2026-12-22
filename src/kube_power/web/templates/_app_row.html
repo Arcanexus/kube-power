@@ -1,13 +1,13 @@
-{% from "_macros.html" import icon, state, switch, retry, links, search_text %}
+{% from "_macros.html" import state, switch, retry, links, search_text %}
 {% set r = app.resources %}
-<tr data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}" data-namespaces="{{ app.namespaces | join(' ') }}" data-search="{{ search_text(app) }}">
-  <th scope="row" data-sort-value="{{ app.name }}"><button type="button" class="app-name" data-detail aria-label="Détails de {{ app.name }}">{{ app.name }}</button></th>
-  <td data-sort-value="{{ app.cluster }}">{{ app.cluster }}</td>
-  <td data-sort-value="{{ app.category }}">{{ app.category }}</td>
-  <td data-sort-value="{{ app.state }}">{{ state(app) }}</td>
-  <td class="num" data-sort-value="{{ r.memRequest }}"><span data-field="memRequest">{{ r.memRequest | mem }}</span></td>
-  <td class="num" data-sort-value="{{ r.cpuRequest }}"><span data-field="cpuRequest">{{ r.cpuRequest | cpu }}</span></td>
-  <td class="num" data-sort-value="{{ r.podsReady }}"><span data-field="pods">{{ r.podsReady }}/{{ r.podsExpected }}</span></td>
-  <td class="num" data-sort-value="{{ r.jobsRunning }}"><span data-field="jobsRunning">{{ r.jobsRunning }}</span></td>
-  <td class="actions"><div>{{ links(app, aligned=true) }}{{ switch(app) }}{{ retry(app) }}</div></td>
+<tr role="row" data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}" data-namespaces="{{ app.namespaces | join(' ') }}" data-mem="{{ r.memRequest }}" data-search="{{ search_text(app) }}">
+  <th scope="row" role="rowheader" class="col-name" data-sort-value="{{ app.name }}"><button type="button" class="app-name" data-detail aria-label="{{ t("app.details", app=app.name) }}" title="{{ app.name }}">{{ app.name }}</button></th>
+  <td role="cell" class="col-cluster" data-sort-value="{{ app.cluster }}">{{ app.cluster }}</td>
+  <td role="cell" class="col-category" data-sort-value="{{ app.category }}">{{ app.category }}</td>
+  <td role="cell" class="col-state" data-sort-value="{{ app.state }}">{{ state(app) }}</td>
+  <td role="cell" class="col-mem num" data-sort-value="{{ r.memRequest }}"><span class="reserved" data-field="memRequest">{{ r.memRequest | mem }}</span><span class="frees" data-field="freesMem">{{ t("app.frees_mem", mem=r.memRequest | mem) }}</span></td>
+  <td role="cell" class="col-cpu num" data-sort-value="{{ r.cpuRequest }}"><span data-field="cpuRequest">{{ r.cpuRequest | cpu }}</span></td>
+  <td role="cell" class="col-pods num" data-sort-value="{{ r.podsReady }}"><span data-field="pods">{{ r.podsReady }}/{{ r.podsExpected }}</span></td>
+  <td role="cell" class="col-jobs num" data-sort-value="{{ r.jobsRunning }}"><span data-field="jobsRunning">{{ r.jobsRunning }}</span></td>
+  <td role="cell" class="actions"><div>{{ links(app) }}<span class="switch-slot">{{ switch(app) }}</span>{{ retry(app) }}</div></td>
 </tr>

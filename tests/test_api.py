@@ -124,7 +124,7 @@ def _client(settings, sources=None, history=None):
     node = {"metadata": {"name": "node-1", "labels": {}}, "status": {"allocatable": {"cpu": "4", "memory": "8Gi"}}}
     cache.stores["k3s"].nodes = [node]  # read by the refresh loop
     app = create_app(settings, cache, history=history, executor=HoldExecutor, background=False)
-    return TestClient(app), cache
+    return TestClient(app, headers={"Accept-Language": "fr"}), cache
 
 
 def _bob(secret_dir, monkeypatch, permissions=("power",)):

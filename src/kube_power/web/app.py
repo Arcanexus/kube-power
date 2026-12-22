@@ -20,6 +20,7 @@ from kube_power.state import StateCache
 from kube_power.web import api, ui
 from kube_power.web.csrf import add_csrf_protection
 from kube_power.web.dex import add_dex_proxy
+from kube_power.web.i18n import add_language
 from kube_power.web.login import add_login
 
 
@@ -59,4 +60,5 @@ def create_app(
         add_login(app, auth)
         if settings.auth.dex_url:
             add_dex_proxy(app, settings.auth.dex_url, settings.auth.oidc.issuer)
+    add_language(app)  # last, so first to run: the login page follows it too
     return app

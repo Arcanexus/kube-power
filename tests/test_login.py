@@ -120,6 +120,14 @@ def test_login_without_secret(tmp_path):
     assert r.status_code == 503 and "crée son Secret" in r.text
 
 
+def test_login_page_in_english(secret_dir):
+    c = client(_settings(secret_dir), headers={"Accept-Language": "en-US,en"})
+    r = c.get("/login")
+    assert 'lang="en"' in r.text and "Password" in r.text and "admin.password" in r.text
+    r = c.post("/login", data={"username": "admin", "password": "nope"})
+    assert r.status_code == 401 and "Wrong user name or password." in r.text
+
+
 def test_auth_off():
     c = client(Settings())
     assert c.get("/").json() == {"user": None, "role": None}
