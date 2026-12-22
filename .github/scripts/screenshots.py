@@ -65,14 +65,21 @@ def application(name, ns, kinds, category="", state="", by="", url="", at="2026-
     }
 
 
-def workload(kind, ns, name, replicas=1, annotations=None):
+def workload(kind, ns, name, replicas=1, annotations=None, spec=None):
     obj = {"kind": kind, "metadata": {"name": name, "namespace": ns, "annotations": dict(annotations or {}), "labels": {}}}
     if kind == "CronJob":
         obj["spec"] = {"suspend": bool(annotations)}
     else:
         obj["spec"] = {"replicas": replicas, "selector": {"matchLabels": {"app": name}}}
+        obj["spec"]["template"] = {"metadata": {"labels": {"app": name}}, "spec": spec or {}}
         obj["status"] = {"readyReplicas": replicas}
     return obj
+
+
+def template(cpu, memory, limit, **rules):
+    """The pod template of an app that is off: its requests, its memory limit and its placement rules."""
+    resources = {"requests": {"cpu": cpu, "memory": memory}, "limits": {"memory": limit}}
+    return {"containers": [{"name": "main", "resources": resources}], **rules}
 
 
 def pod(name, ns, app, node, cpu="250m", memory="512Mi", job=False, phase="Running"):
@@ -91,8 +98,11 @@ def pod(name, ns, app, node, cpu="250m", memory="512Mi", job=False, phase="Runni
     }
 
 
-def node(name, cpu="8", memory="16Gi"):
-    return {"metadata": {"name": name, "labels": {}}, "status": {"allocatable": {"cpu": cpu, "memory": memory}}}
+def node(name, cpu="8", memory="16Gi", **labels):
+    return {
+        "metadata": {"name": name, "labels": {"kubernetes.io/hostname": name, **labels}},
+        "status": {"allocatable": {"cpu": cpu, "memory": memory}},
+    }
 
 
 class Source:
@@ -175,9 +185,9 @@ def sources() -> dict[str, Source]:
         [
             workload("Deployment", "immich", "immich-server", 2),
             workload("StatefulSet", "immich", "immich-postgres"),
-            workload("Deployment", "jellyfin", "jellyfin", 0, off),
-            workload("Deployment", "paperless", "paperless", 0, off),
-            workload("StatefulSet", "paperless", "paperless-db", 0, off),
+            workload("Deployment", "jellyfin", "jellyfin", 0, off, template("1", "4Gi", "4Gi", nodeSelector={"gpu": "intel"})),
+            workload("Deployment", "paperless", "paperless", 0, off, template("500m", "1536Mi", "2Gi")),
+            workload("StatefulSet", "paperless", "paperless-db", 0, off, template("250m", "512Mi", "1Gi")),
             workload("Deployment", "nextcloud", "nextcloud"),
             workload("StatefulSet", "nextcloud", "nextcloud-db"),
             workload("Deployment", "awx", "awx-operator"),
@@ -201,7 +211,7 @@ def sources() -> dict[str, Source]:
             pod("grafana-1", "grafana", "grafana", "k3s-2", "100m", "512Mi", phase="Pending"),
             pod("ingress-1", "ingress-nginx", "ingress-nginx-controller", "k3s-2", "100m", "256Mi"),
         ],
-        [node("k3s-1", "4", "8Gi"), node("k3s-2", "4", "8Gi")],
+        [node("k3s-1", "4", "8Gi"), node("k3s-2", "4", "8Gi", gpu="intel")],
     )
     for a in k3s.objects["Application"]:
         if a["metadata"]["name"] == "jellyfin":
@@ -216,7 +226,7 @@ def sources() -> dict[str, Source]:
         ],
         [
             workload("Deployment", "gitea", "gitea"),
-            workload("Deployment", "harbor", "harbor", 0, off),
+            workload("Deployment", "harbor", "harbor", 0, off, template("500m", "1536Mi", "2Gi")),
             workload("Deployment", "renovate", "renovate"),
         ],
         [
@@ -310,6 +320,7 @@ SHOTS = {
     "table": ("table", 1280, 720, "light", None),
     "nodes": ("nodes", 1280, 640, "light", None),
     "nodes-hover": ("nodes", 1280, 640, "light", "hover"),
+    "nodes-placement": ("nodes", 1280, 640, "light", "placement"),
     "detail": ("cards", 1280, 900, "light", "detail"),
     "confirm": ("cards", 1280, 900, "light", "confirm"),
     "dark": ("cards", 1280, 900, "dark", None),
@@ -342,6 +353,8 @@ async def shoot(names):
                 await page.wait_for_selector("[role=switch][data-armed]")
             elif action == "hover":
                 await page.hover('.block[data-app="k3s/immich"]')
+            elif action == "placement":
+                await page.hover('.off-row[data-app="k3s/jellyfin"] .state')
             await page.wait_for_timeout(300)
             await page.screenshot(path=str(IMAGES / f"{name}.png"))
             await page.close()

@@ -19,17 +19,30 @@ With a mouse (or the keyboard: `Tab` to reach an app, `Esc` to dismiss), the vie
 - **An app that is on**: its blocks stand out on every node, the others fade, a card gives its name, its memory on this
   node and on all of them and what it reserves, and each node it runs on says how much memory is free without it. A
   protected app cannot be stopped: its card only.
-- **An app that is off**, in the list under the nodes: each node says whether the app should fit there, or how much
-  memory or CPU is missing. Where it fits, a dashed block shows the memory it takes back; in orange when the node has the
-  room to reserve but its memory runs short.
+- **An app that is off**, in the list under the nodes: each node says whether the app should fit there, how many of its
+  pods do, or why none can: the memory or the CPU missing, or the rule that keeps it away. A dashed block shows the memory
+  the app takes back; in orange when the node has the room to reserve, but not the memory the app uses or its limit.
+  A card gives how many of its pods find a place, all nodes together, what it reserves, its limits and its placement rules.
 
 ![Pointing at an app that runs on two nodes](images/nodes-hover.png)
 
-Whether an app fits is an estimate: its requests against what is not reserved on the node, as Kubernetes does, but
-with all its pods on the same node and without its placement rules (affinity, volumes). A cordoned or tainted node is said
-to take no new pod.
+![Pointing at an app that is off and needs a node with a label](images/nodes-placement.png)
 
-On a touch screen there is no pointing: tapping a block opens the detail panel, with the same figures.
+Whether an app fits is an estimate, made as Kubernetes does from the pods a start creates (the replicas saved at the stop):
+
+| Followed | Not followed |
+|---|---|
+| Requests of each pod against what is not reserved on the node (a limit without a request counts as a request) | Preferred affinities: they never keep a pod away |
+| `nodeSelector` and required node affinity | Topology spread constraints |
+| Taints and tolerations, cordoned nodes | Volumes bound to one node (local volumes) |
+| Required affinity and anti-affinity between pods, except terms that choose namespaces by their labels | Ports of the host, priorities |
+| Maximum number of pods of the node | The CronJobs of the app, which start nothing at once |
+
+Limits never keep a pod away in Kubernetes: a limit over the free memory is a warning only. When kube-power no longer sees
+the workloads of an app, because its operator creates them again, the app counts as one pod of the requests saved at the stop.
+
+On a touch screen there is no pointing: tapping a block opens the detail panel, with the figures of the app but
+not where it could go.
 
 ## Where the figures come from
 

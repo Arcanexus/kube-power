@@ -11,6 +11,9 @@ and the chart).
 
 ### Added
 
+- Nodes view: where an app that is off should fit follows its pods one by one (replicas saved at the stop), `nodeSelector`,
+  node affinity, taints and tolerations, affinity between pods and the number of pods of a node, and says which rule keeps it
+  away; a card shows its limits and its rules. A limit over the free memory is a warning.
 - Nodes view: pointing at an app (or reaching it with the keyboard) shows its blocks on every node, its figures and the memory
   each node gains without it; for an app that is off, the nodes where it should fit, or what is missing.
 - Nodes view: the bars show the memory really used on each node, by app, then by the system and the other pods, with a line

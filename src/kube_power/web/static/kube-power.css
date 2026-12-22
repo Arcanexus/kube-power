@@ -336,7 +336,7 @@ td.actions .retry span { display: none; }
 button.block:hover { filter: none; }
 .block.hot { outline: 2px solid var(--kp-text); outline-offset: -2px; }
 .node-free { position: relative; white-space: nowrap; }
-.node-free[data-preview]::after { content: attr(data-preview); position: absolute; top: 0; right: 0; padding-left: .75rem; background: var(--kp-bg); font-weight: 600; }
+.node-free[data-preview]::after { content: attr(data-preview); position: absolute; top: 0; right: 0; max-width: 70vw; padding-left: .75rem; overflow: hidden; text-overflow: ellipsis; background: var(--kp-bg); font-weight: 600; }
 .node-free[data-tone="ok"] { color: var(--kp-ok); }
 .node-free[data-tone="warn"] { color: var(--kp-warn); }
 @media (max-width: 960px) { .node:has([data-preview]) :is(.node-cpu, .badge) { visibility: hidden; } }
@@ -345,6 +345,7 @@ button.block:hover { filter: none; }
 .hover-card { position: fixed; z-index: 20; display: grid; grid-template-columns: auto auto; gap: 2px 1rem; max-width: min(22rem, calc(100vw - 16px)); padding: .5rem .75rem; border-radius: var(--kp-radius); background: var(--kp-tooltip-bg); color: var(--kp-tooltip-text); font-size: .85rem; font-variant-numeric: tabular-nums; pointer-events: none; }
 .hover-card[hidden] { display: none; }
 .hover-card strong { grid-column: 1 / -1; }
+.hover-card span { overflow-wrap: anywhere; }
 .hover-card span:nth-child(odd) { text-align: right; font-weight: 600; }
 
 /* The apps that are off, and the room each takes back at the scale of the largest node. One that starts stays there

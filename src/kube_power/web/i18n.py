@@ -29,6 +29,7 @@ SCRIPT_PREFIXES = (
     "nodes.block",
     "nodes.takes",
     "nodes.preview",
+    "nodes.card",
     "nodes.used",
     "nodes.reserved",
 )

@@ -21,6 +21,7 @@ from kube_power.config import Settings
 from kube_power.inventory import WORKLOAD_KINDS, build_app, pods_of, workloads_of
 from kube_power.kubeops import ARGO_GROUP, ARGO_PLURAL, ARGO_VERSION, KubeOps, KubernetesOps
 from kube_power.model import App, AppState
+from kube_power.placement import Placement, free_nodes, place, pods_to_start
 from kube_power.resources import (
     NodeUsage,
     PrometheusClient,
@@ -241,6 +242,22 @@ class StateCache:
         memory = store.rss if store.rss is not None else {pod: used for pod, (_, used) in store.usage.items()}
         pool_labels = self.settings.clusters.node_pool_labels
         return node_usage(store.nodes, store.pods, lambda p: owner.get(id(p)), pool_labels, store.node_metrics, memory)
+
+    def placements(self, cluster: str) -> dict[str, Placement]:
+        """Where the pods of each app that is off could go. An app without a known pod (its operator creates its
+        workloads again) counts as one pod of the requests saved at the stop."""
+        store = self.stores[cluster]
+        nodes, found = free_nodes(store.nodes, store.pods), {}
+        for name, app in store.apps.items():
+            if app.state != AppState.OFF:
+                continue
+            pods = pods_to_start(app, store.objects)
+            if not pods:
+                r = self.resources(cluster, name)
+                requests = {"cpu": r.cpu_request, "memory": r.mem_request}
+                pods = [{"metadata": {}, "spec": {"containers": [{"resources": {"requests": requests}}]}}]
+            found[name] = place(pods, nodes)
+        return found
 
     def application(self, cluster: str, name: str) -> dict | None:
         store = self.stores.get(cluster)
