@@ -1,6 +1,7 @@
 import re
 from html.parser import HTMLParser
 
+from kube_power import __version__
 from kube_power import annotations as ann
 from kube_power.resources import requests_annotation
 from kube_power.web import i18n
@@ -262,6 +263,42 @@ def test_table_actions_start_with_aligned_links():
         assert len(slots) == 2, key  # a missing link keeps its place, so that the columns stay aligned
         last = max(actions.rindex(f'class="{name}"') for name in ("icon-link", "icon-slot") if f'class="{name}"' in actions)
         assert last < actions.index('role="switch"'), key
+
+
+def test_every_page_ends_with_the_version():
+    c, _ = _client(_settings(), history=FakeHistory())
+    with c:
+        for path in ("/cards", "/table", "/nodes", "/history", "/about"):
+            page = c.get(f"{path}?cluster=k3s").text
+            footer = page[page.index('<footer class="page-footer">') : page.index("</footer>", page.index("page-footer"))]
+            assert f"v{__version__}" in footer and 'href="about?cluster=k3s"' in footer, path
+
+
+def test_about_page():
+    c, _ = _client(_settings())
+    with c:
+        page = c.get("/about").text
+    main = page.split("<main", 1)[1]
+    assert "À propos" in main and f"v{__version__}" in main and "Apache-2.0" in main
+    links = {a["href"]: a for tag, a, _ in _parse(main).elements if tag == "a"}
+    repo = "https://github.com/Arcanexus/kube-power"
+    for url in (
+        repo,
+        f"{repo}/wiki",
+        f"{repo}/releases",
+        f"{repo}/issues",
+        f"{repo}/blob/main/LICENSE",
+        f"{repo}/security/policy",
+    ):
+        assert links[url]["target"] == "_blank" and links[url]["rel"] == "noopener", url
+    assert "https://arcanexus.github.io/kube-power/" in links
+    assert "k3s, lab" in main and "4 applications" in main
+
+
+def test_about_page_hides_invisible_clusters(secret_dir, monkeypatch):
+    c, _ = _client(_bob(secret_dir, monkeypatch))
+    with c:
+        assert "k3s" not in c.get("/about", auth=BOB).text.split("<main", 1)[1]
 
 
 def test_static_and_formats():

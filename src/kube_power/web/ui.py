@@ -5,8 +5,11 @@ Its texts are in locales/ (i18n.py); the API and the logs stay in English."""
 from __future__ import annotations
 
 import asyncio
+import platform
+from datetime import UTC, datetime
 from urllib.parse import urlencode
 
+import fastapi
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -99,6 +102,7 @@ def _grouped(apps: list[dict], group: str) -> list[tuple[str, list[dict]]]:
 
 
 def mount(app: FastAPI) -> None:
+    started_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     app.mount("/static", CachedStaticFiles(directory=STATIC), name="static")
 
     @app.get("/", include_in_schema=False)
@@ -156,6 +160,22 @@ def mount(app: FastAPI) -> None:
     def _found(request: Request, cluster: str, name: str):
         app_ = api._app(request, cluster, name)
         return app_, api._app_dict(request, app_)
+
+    @app.get("/about", include_in_schema=False)
+    async def about(request: Request, cluster: str = "") -> HTMLResponse:
+        names = _clusters(request, cluster)
+        states = [a.state for a in api._cache(request).apps(names)]
+        return _page(
+            request,
+            "about.html",
+            "about",
+            cluster,
+            clusters=names,
+            apps_total=len(states),
+            apps_off=states.count(AppState.OFF),
+            started_at=started_at,
+            components=[("Python", platform.python_version()), ("FastAPI", fastapi.__version__)],
+        )
 
     @app.get("/apps/{cluster}/{name}", include_in_schema=False)
     async def detail(request: Request, cluster: str, name: str) -> HTMLResponse:

@@ -298,6 +298,7 @@ SHOTS = {
     "confirm": ("cards", 1280, 900, "light", "confirm"),
     "dark": ("cards", 1280, 900, "dark", None),
     "phone": ("cards", 390, 844, "light", None),
+    "about": ("about", 1280, 760, "light", None),
     "login": ("login", 1280, 720, "light", None),
 }
 

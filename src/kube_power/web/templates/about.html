@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% from "_macros.html" import icon %}{% set title = t("page.about") %}
+{% set repo = "https://github.com/Arcanexus/kube-power" %}
+{% macro link(url, label) %}<a href="{{ url }}" target="_blank" rel="noopener">{{ label }}</a>{% endmacro %}
+{% block content %}
+<article class="about-hero">
+  <img src="{{ asset("logo.svg") }}" alt="" width="64" height="64">
+  <div>
+    <h1>{{ t("about.title") }}</h1>
+    <p>{{ t("about.what") }}</p>
+  </div>
+  <span class="badge badge-version">{{ version_label }}</span>
+</article>
+<div class="about-grid">
+  <article aria-labelledby="about-links">
+    <h2 id="about-links">{{ icon("external-link") }} {{ t("about.links") }}</h2>
+    <ul class="about-links">
+      {% for ico, url, key in (("github", repo, "source"), ("server", "https://arcanexus.github.io/kube-power/", "site"), ("info", repo ~ "/wiki", "docs"), ("box", repo ~ "/releases", "releases"), ("warning", repo ~ "/issues", "issues"), ("shield", repo ~ "/security/policy", "security")) %}
+      <li><a href="{{ url }}" target="_blank" rel="noopener" aria-label="{{ t("about.%s" % key) }}">{{ icon(ico) }}<span>{{ t("about.%s" % key) }}</span></a></li>
+      {% endfor %}
+    </ul>
+  </article>
+  <article aria-labelledby="about-instance">
+    <h2 id="about-instance">{{ icon("server") }} {{ t("about.instance") }}</h2>
+    <dl>
+      <dt>{{ t("about.version") }}</dt><dd>{{ version_label }}</dd>
+      <dt>{{ t("about.since") }}</dt><dd><time datetime="{{ started_at }}">{{ started_at | when }}</time></dd>
+      <dt>{{ t("about.clusters") }}</dt><dd>{{ clusters | join(", ") or "–" }}</dd>
+      <dt>{{ t("about.apps") }}</dt><dd>{{ tn("about.apps_count", apps_total) }}{% if apps_off %}, {{ t("about.apps_off", n=apps_off) }}{% endif %}</dd>
+      <dt>{{ t("about.api") }}</dt><dd><a href="api/docs">{{ t("about.api_link") }}</a></dd>
+    </dl>
+  </article>
+  <article aria-labelledby="about-license">
+    <h2 id="about-license">{{ icon("clipboard-check") }} {{ t("about.license") }}</h2>
+    <dl>
+      <dt>{{ t("about.license_name") }}</dt><dd>{{ link(repo ~ "/blob/main/LICENSE", "Apache-2.0") }}</dd>
+      <dt>{{ t("about.author") }}</dt><dd>{{ link("https://github.com/Arcanexus", "Arcanexus") }}</dd>
+      <dt>{{ t("about.image") }}</dt><dd><code>ghcr.io/arcanexus/kube-power</code></dd>
+      <dt>{{ t("about.chart") }}</dt><dd><code>oci://ghcr.io/arcanexus/charts/kube-power</code></dd>
+      {% for name, value in components %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}
+      <dt>{{ t("about.icons") }}</dt><dd>{{ link("https://lucide.dev", "Lucide") }} (ISC)</dd>
+    </dl>
+  </article>
+</div>
+<p class="notice">{{ icon("shield") }} {{ t("about.safe") }}</p>
+{% endblock %}

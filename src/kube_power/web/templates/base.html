@@ -48,6 +48,7 @@
               <button type="button" data-lang-choice="{{ key }}" aria-pressed="{{ 'true' if chosen_lang == key else 'false' }}" lang="{{ key }}">{{ name }}</button>
               {% endfor %}
             </div></div>
+          <a role="button" class="outline secondary" href="about{{ query }}" aria-label="{{ t("page.about") }}">{{ icon("info") }}<span>{{ t("page.about") }}</span></a>
           {% if login_enabled %}
           {% if user and user.source != "anonymous" %}
           <form method="post" action="logout"><button type="submit" class="outline secondary" aria-label="{{ t("page.logout") }}">{{ icon("log-out") }}<span>{{ t("page.logout") }}</span></button></form>
@@ -55,7 +56,6 @@
           <a role="button" class="outline" href="login" aria-label="{{ t("page.login_hint") }}">{{ icon("lock") }}<span>{{ t("page.login") }}</span></a>
           {% endif %}
           {% endif %}
-          <p class="version"><small>kube-power {{ version }}</small></p>
         </div>
       </details>
     </div>
@@ -63,6 +63,7 @@
   <main id="main" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
+  <footer class="page-footer"><span>kube-power {{ version_label }}</span><a href="about{{ query }}">{{ t("page.about") }}</a></footer>
   <div class="visually-hidden" aria-live="polite" id="announce"></div>
   <div class="toast" role="alert" id="toast" hidden></div>
   <aside id="detail" class="drawer" aria-label="{{ t("page.details") }}" hidden></aside>

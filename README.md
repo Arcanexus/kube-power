@@ -37,6 +37,7 @@ instead of fighting its self-heal, and it never deletes anything.
 | 🌐 **Several clusters** | Its own cluster and any cluster registered with a Secret, with their own Argo CD or a central one. |
 | 👤 **Who did what** | Login, SSO, API keys, roles limited to some clusters; every action in the history, as an Event and in the logs. |
 | 📈 **Metrics** | `kube_power_*` on a port of their own, for Prometheus. |
+| ℹ **About** | The version on every page, and an About page with the links, the license and what the instance runs. |
 
 <p align="center">
   <img src="docs/images/table.png" alt="Table view" width="49%">
