@@ -17,7 +17,9 @@ everything aligned.
 - **Table**: fixed column widths, one place per link and switch, a red left edge for an app that is off. Under
   720 px it becomes a list whose switch is always visible.
 - **Nodes**: the colour of a block is the state of its app. The apps that are off are listed under the nodes of
-  their cluster with their switch and a dashed bar at the scale of the largest node.
+  their cluster with their switch and a dashed bar at the scale of the largest node. The bars show the memory really
+  used (apps, then the rest of the node hatched) over the capacity; a dashed line marks the requests. Not measured:
+  the requests, with a message.
 - **Toolbar**: the same search and All / On / Off filter in the three views, with counts and the memory freed.
 - **Languages**: one JSON file per language in `src/kube_power/web/locales/`. The browser's language is used,
   English when it is not available; the user menu can force one (cookie). The API and the logs stay in English.

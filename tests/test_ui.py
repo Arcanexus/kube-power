@@ -164,7 +164,7 @@ def test_table_nodes_history_and_detail():
         pod = cache.stores["k3s"].pods[0]
         pod["spec"] = {"nodeName": "node-1", "containers": [{"resources": {"requests": {"memory": "7Gi"}}}]}
         nodes = c.get("/nodes").text
-        assert "chargé" in nodes and 'aria-label="immich : allumée, 7 Gio"' in nodes
+        assert "chargé" in nodes and 'aria-label="immich : allumée, 7 Gio réservés"' in nodes
         history = c.get("/history").text
         assert "alex" in history and "immich" in history
         detail = c.get("/apps/k3s/immich").text
@@ -226,9 +226,44 @@ def test_nodes_list_the_apps_that_are_off():
         page = c.get("/nodes").text
     start = page.index('data-app="k3s/immich"')
     row = page[start : page.index("</li>", start)]
-    assert 'data-state="off"' in row and 'aria-label="Allumer immich"' in row and "Libère 2 Gio" in row
+    assert 'data-state="off"' in row and 'aria-label="Allumer immich"' in row and "Réservait 2 Gio" in row
     assert "width: 25.0%" in row  # 2 GiB on a node of 8
-    assert "Éteintes sur k3s" in page and "8 Gio libres" in page
+    assert "Éteintes sur k3s" in page and "8 Gio non réservés" in page
+
+
+def test_nodes_show_what_is_really_used():
+    sources = _sources()
+    c, cache = _client(_settings(), sources)
+    with c:
+        store = cache.stores["k3s"]
+        pod = store.pods[0]
+        pod["spec"] = {"nodeName": "node-1", "containers": [{"resources": {"requests": {"memory": "6Gi"}}}]}
+        store.rss = {(pod["metadata"]["namespace"], pod["metadata"]["name"]): 1024**3}
+        assert "est pas mesurée" in c.get("/nodes?cluster=k3s").text  # nothing from metrics-server for the node
+        store.node_metrics = {"node-1": (0.5, 3 * 1024**3)}
+        page = c.get("/nodes?cluster=k3s").text
+    assert "est pas mesurée" not in page and "3 Gio sur 8 Gio" in page and "6 Gio réservés" in page and "5 Gio libres" in page
+    (block,) = [a for tag, a, _ in _parse(page).elements if tag == "button" and "block" in a.get("class", "").split()]
+    assert block["aria-label"] == "immich : allumée, 1 Gio utilisés" and "12.5%" in block["style"]
+    assert "Système, cache et autres pods : 2 Gio" in page and 'class="reserved-mark" style="left: 75.0%"' in page
+
+
+def test_an_app_that_is_off_takes_back_what_it_really_used():
+    def row(requests, peaks):
+        sources = _sources()
+        sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations=OFF | {ann.REQUESTS: requests})
+        c, cache = _client(_settings(), sources)
+        with c:
+            cache.stores["k3s"].peaks = peaks
+            page = c.get("/nodes?cluster=k3s").text
+        return page[page.index('data-app="k3s/immich"') :].split("</li>")[0], page
+
+    gib = 1024**3
+    used, page = row(requests_annotation(1, 4 * gib, gib), {"immich": (1, 2 * gib)})
+    assert "Utilisait 1 Gio" in used and "width: 12.5%" in used and "1 Gio libérés" in page
+    peak, _ = row(requests_annotation(1, 4 * gib), {"immich": (1, 2 * gib)})
+    assert "Pic sur 7 j : 2 Gio" in peak and "width: 25.0%" in peak
+    assert "Réservait 4 Gio" in row(requests_annotation(1, 4 * gib), {})[0]
 
 
 def test_node_blocks_show_the_state():
@@ -240,7 +275,7 @@ def test_node_blocks_show_the_state():
         }
         page = c.get("/nodes").text
     (block,) = [a for tag, a, _ in _parse(page).elements if tag == "button" and "block" in a.get("class", "").split()]
-    assert block["data-state"] == "on" and block["aria-label"] == "immich : allumée, 2 Gio"
+    assert block["data-state"] == "on" and block["aria-label"] == "immich : allumée, 2 Gio réservés"
 
 
 def test_table_keeps_its_roles_as_a_list():

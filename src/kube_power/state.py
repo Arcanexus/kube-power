@@ -29,6 +29,7 @@ from kube_power.resources import (
     app_resources,
     node_usage,
     pod_patterns,
+    sync_node_metrics,
 )
 
 log = logging.getLogger(__name__)
@@ -51,6 +52,8 @@ class ClusterSource(Protocol):
     def nodes(self) -> list[dict]: ...
 
     def metrics(self, namespaces: list[str]) -> dict[tuple[str, str], tuple[float, int]]: ...
+
+    def node_metrics(self) -> dict[str, tuple[float, int]]: ...
 
     def prometheus(self) -> PrometheusClient | None: ...
 
@@ -105,6 +108,9 @@ class KubernetesSource:
     def metrics(self, namespaces: list[str]) -> dict[tuple[str, str], tuple[float, int]]:
         return _sync_metrics(self.api, namespaces)
 
+    def node_metrics(self) -> dict[str, tuple[float, int]]:
+        return sync_node_metrics(self.api)
+
     def prometheus(self) -> PrometheusClient | None:
         settings = self.cluster.prometheus
         return PrometheusClient(settings, self.cluster.name) if settings.url else None
@@ -145,6 +151,7 @@ class ClusterStore:
     apps: dict[str, App] = field(default_factory=dict)
     pods_by_app: dict[str, list[dict]] = field(default_factory=dict)
     usage: dict[tuple[str, str], tuple[float, int]] = field(default_factory=dict)  # metrics-server, by pod
+    node_metrics: dict[str, tuple[float, int]] = field(default_factory=dict)  # metrics-server, by node
     rss: dict[tuple[str, str], int] | None = None  # Prometheus, by pod; None: the cluster has no Prometheus
     peaks: dict[str, tuple[float | None, int | None]] = field(default_factory=dict)  # Prometheus, by app
     reachable: bool = False
@@ -231,7 +238,9 @@ class StateCache:
     def node_usage(self, cluster: str) -> list[NodeUsage]:
         store = self.stores[cluster]
         owner = {id(p): name for name, pods in store.pods_by_app.items() for p in pods}
-        return node_usage(store.nodes, store.pods, lambda p: owner.get(id(p)), self.settings.clusters.node_pool_labels)
+        memory = store.rss if store.rss is not None else {pod: used for pod, (_, used) in store.usage.items()}
+        pool_labels = self.settings.clusters.node_pool_labels
+        return node_usage(store.nodes, store.pods, lambda p: owner.get(id(p)), pool_labels, store.node_metrics, memory)
 
     def application(self, cluster: str, name: str) -> dict | None:
         store = self.stores.get(cluster)
@@ -387,6 +396,11 @@ class StateCache:
             except Exception as exc:  # noqa: BLE001 - metrics-server is optional
                 log.debug("cluster %s: metrics-server unavailable: %s", cluster, exc)
                 self.stores[cluster].usage = {}
+            try:
+                self.stores[cluster].node_metrics = await asyncio.to_thread(source.node_metrics)
+            except Exception as exc:  # noqa: BLE001
+                log.debug("cluster %s: no metrics of the nodes: %s", cluster, exc)
+                self.stores[cluster].node_metrics = {}
             await self.sleep(METRICS_INTERVAL)
 
     async def rss_loop(self, cluster: str) -> None:

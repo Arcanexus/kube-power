@@ -48,19 +48,17 @@ class PowerExecutor:
     ):
         self.ops, self.clock, self.sleep, self.now, self.history = ops, clock, sleep, now, history
 
-    async def run(self, app: App, steps: list[Step], user: str, timeout: int, freed: tuple[float, int] | None = None) -> AppState:
+    async def run(self, app: App, steps: list[Step], user: str, timeout: int, freed: tuple | None = None) -> AppState:
         """Run the steps; the final state is written on the Application and returned. A failure or a timeout
-        leaves the app in ERROR with the reason, the saved values untouched (stop or start again). `freed` (CPU,
-        memory requests of the app) is written at stop, so that the app shows what it frees while off."""
+        leaves the app in ERROR with the reason, the saved values untouched (stop or start again). `freed` (CPU and
+        memory requests of the app, memory it uses) is written at stop, so that the app shows what it frees while off."""
         stopping = next((s.value for s in steps if s.action == "annotate_app"), "") == AppState.STOPPING.value
         started, at = self.clock(), self.now()
         result = await self._run(app, steps, user, timeout, freed, stopping)
         await self._record(app, "stop" if stopping else "start", user, result, at, self.clock() - started)
         return result
 
-    async def _run(
-        self, app: App, steps: list[Step], user: str, timeout: int, freed: tuple[float, int] | None, stopping: bool
-    ) -> AppState:
+    async def _run(self, app: App, steps: list[Step], user: str, timeout: int, freed: tuple | None, stopping: bool) -> AppState:
         deadline = self.clock() + timeout
         restored: list[tuple[Workload, int]] = []
         try:
@@ -118,7 +116,7 @@ class PowerExecutor:
                 log.warning("cannot add %s %s/%s to the history", action, app.cluster, app.name, exc_info=True)
 
     # --- Application ------------------------------------------------------------------------------
-    def _annotate_app(self, app: App, step: Step, user: str, freed: tuple[float, int] | None) -> None:
+    def _annotate_app(self, app: App, step: Step, user: str, freed: tuple | None) -> None:
         annotations: dict[str, str | None] = {ann.STATE: str(step.value), ann.BY: user, ann.AT: self.now(), ann.ERROR: None}
         if step.value == AppState.STOPPING.value:
             application = self.ops.get_application(app.name)

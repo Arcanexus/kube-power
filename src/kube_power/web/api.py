@@ -218,7 +218,7 @@ async def _act(request: Request, cluster: str, name: str, action: str) -> JSONRe
     freed = None
     if stopping:
         resources = cache.resources(cluster, name)
-        freed = (resources.cpu_request, resources.mem_request)
+        freed = (resources.cpu_request, resources.mem_request, resources.mem_used)
     state = AppState.STOPPING if stopping else AppState.STARTING
     cache.running[(cluster, name)] = state
     cache.rebuild(cluster)

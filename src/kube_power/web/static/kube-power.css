@@ -304,12 +304,13 @@ td.actions .retry span { display: none; }
 .node-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-figures { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
 .node-figures, .node-free { color: var(--kp-muted); font-variant-numeric: tabular-nums; }
-.bar { display: flex; height: 48px; padding: 1px; overflow: hidden; border: 1px solid var(--kp-line-strong); border-radius: var(--kp-radius); background: var(--kp-surface); }
+.bar { position: relative; display: flex; height: 48px; padding: 1px; overflow: hidden; border: 1px solid var(--kp-line-strong); border-radius: var(--kp-radius); background: var(--kp-surface); }
 .node.loaded .bar { padding: 0; border: 2px solid var(--kp-warn); }
 .block { container-type: inline-size; flex: none; display: block; min-width: 1px; min-height: 0; height: 100%; margin-right: 2px; padding: 0; overflow: hidden; border: 1px solid var(--kp-ok-line); border-radius: 6px; background: var(--kp-ok-soft); color: var(--kp-text); font-size: .8rem; }
 .block-in { display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 7px; }
 .block-in > span { overflow: hidden; text-overflow: ellipsis; }
 .block .icon { width: 1rem; height: 1rem; color: var(--kp-ok); }
+@container (max-width: 150px) { .block.other .block-in { display: none; } }
 @container (max-width: 72px) { .block-in { justify-content: center; padding: 0; } .block-in > span { display: none; } }
 @container (max-width: 17px) { .block-in { display: none; } }
 .block[data-kind="protected"], .block.other { border-color: var(--kp-line-strong); background: var(--kp-code-bg); }
@@ -324,6 +325,10 @@ td.actions .retry span { display: none; }
 .block[data-state="error"] .icon { color: var(--kp-err); }
 .block.other { background: repeating-linear-gradient(45deg, var(--kp-line-strong) 0 4px, var(--kp-line) 4px 8px); }
 .block.dim { opacity: .3; }
+.block.other { display: flex; align-items: center; justify-content: center; }
+.block.other .block-in { z-index: 1; height: 20px; border-radius: 4px; background: var(--kp-surface); color: var(--kp-muted); }
+.reserved-mark { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px dashed var(--kp-text); pointer-events: none; }
+.node-figures strong { color: var(--kp-text); font-weight: 600; }
 
 /* The apps that are off, and the room each takes back at the scale of the largest node. One that starts stays there
    until it is on: its switch was just used. */
@@ -362,6 +367,9 @@ td.actions .retry span { display: none; }
 @media (max-width: 900px) { .brand span, .live [data-live-text], .user-menu .user-name { display: none; } }
 
 /* Phones: the views become a bottom tab bar, the table a list */
+@media (max-width: 360px) {
+  .off-row.off-row { grid-template-columns: 92px minmax(0, 1fr) auto; }
+}
 @media (max-width: 720px) {
   .topbar { gap: .25rem .5rem; padding: .4rem .75rem; }
   .cluster-select { min-width: 0; }
@@ -399,7 +407,7 @@ td.actions .retry span { display: none; }
   .apps tr[data-state="off"] > *, .apps tr[data-state="off"] > .col-name, .apps tr[data-state="error"] > * { background: none; box-shadow: none; }
 
   .node-head { grid-template-columns: 64px minmax(0, 1fr) auto; font-size: .82rem; }
-  .node-cpu { display: none; }
+  .node-cpu, .node-reserved { display: none; }
   .off-row { grid-template-columns: 116px minmax(0, 1fr) auto; font-size: .82rem; }
   .off-row .app-name { grid-column: 1 / 3; min-height: 28px; }
   .off-row > :is(.switch-box, .no-switch) { grid-area: 1 / 3 / 3 / 4; }

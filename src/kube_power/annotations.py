@@ -17,7 +17,8 @@ AT = PREFIX + "at"
 ERROR = PREFIX + "error"
 # "true" when kube-power turned spec.syncPolicy.automated.enabled to false: only then does start turn it back on.
 AUTOSYNC = PREFIX + "autosync"
-# Requests freed by the stop, JSON {"cpu": cores, "mem": bytes}: an app that is off shows what it frees.
+# Requests freed by the stop, JSON {"cpu": cores, "mem": bytes}: an app that is off shows what it frees. Plus
+# "used", the memory really used just before, when it was measured (Nodes view).
 REQUESTS = PREFIX + "requests"
 # "true" when the Application was Synced when it was stopped: only then does start wait for Synced again
 # (an app always OutOfSync, because of a webhook or a manual sync, only needs to be Healthy).

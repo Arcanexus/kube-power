@@ -29,7 +29,7 @@ _SUFFIXES = {
 _QUANTITY = re.compile(r"^([+-]?[0-9.]+(?:[eE][+-]?[0-9]+)?)([a-zA-Z]*)$")
 ACTIVE_PHASES = ("Pending", "Running")
 FAILED_REASONS = ("CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError")
-LOADED_RATIO = 0.8  # a node whose requests pass 80 % of its allocatable CPU or memory is "loaded"
+LOADED_RATIO = 0.8  # a node using more than 80 % of its CPU or memory is "loaded" (its requests when not measured)
 PROMETHEUS_TIMEOUT = 20
 
 
@@ -75,8 +75,9 @@ def sum_requests(pods: list[dict]) -> tuple[float, float, int, int]:
     return totals[0], totals[1], int(totals[2]), int(totals[3])
 
 
-def requests_annotation(cpu: float, mem: int) -> str:
-    return json.dumps({"cpu": round(cpu, 3), "mem": int(mem)})
+def requests_annotation(cpu: float, mem: int, used: int | None = None) -> str:
+    """What the stop frees: the requests, and the memory really used just before (`used`, when it was measured)."""
+    return json.dumps({"cpu": round(cpu, 3), "mem": int(mem)} | ({} if used is None else {"used": int(used)}))
 
 
 def _saved_requests(annotations: dict[str, str]) -> tuple[float, int]:
@@ -85,6 +86,20 @@ def _saved_requests(annotations: dict[str, str]) -> tuple[float, int]:
         return float(data["cpu"]), int(data["mem"])
     except (ValueError, KeyError, TypeError):
         return 0.0, 0
+
+
+def _saved_used(annotations: dict[str, str]) -> int | None:
+    try:
+        return int(json.loads(annotations.get(ann.REQUESTS, ""))["used"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def sync_node_metrics(api: client.ApiClient) -> dict[str, tuple[float, int]]:
+    """Current CPU (cores) and memory (bytes, all but the cache the kernel can drop) of each node, from metrics-server."""
+    result = client.CustomObjectsApi(api).list_cluster_custom_object("metrics.k8s.io", "v1beta1", "nodes")
+    usage = {i["metadata"]["name"]: i.get("usage") or {} for i in result.get("items") or []}
+    return {name: (quantity(u.get("cpu")), int(quantity(u.get("memory")))) for name, u in usage.items()}
 
 
 def _sync_metrics(api: client.ApiClient, namespaces: list[str]) -> dict[tuple[str, str], tuple[float, int]]:
@@ -190,6 +205,7 @@ class Resources:
     mem_used: int | None = None
     cpu_peak_7d: float | None = None
     mem_peak_7d: int | None = None
+    mem_used_before: int | None = None  # of an app that is off: used just before its stop
     pods_ready: int = 0
     pods_expected: int = 0
     pods_failed: int = 0
@@ -246,6 +262,7 @@ def app_resources(
         mem_used=sum(memory) if memory else None,
         cpu_peak_7d=peaks[0],
         mem_peak_7d=peaks[1],
+        mem_used_before=_saved_used(application_annotations) if app.state == AppState.OFF else None,
         pods_ready=sum(1 for p in pods if _ready(p) and not _job_pod(p)),
         pods_expected=sum(w.replicas or 0 for w in app.workloads if w.kind in SCALED_KINDS),
         pods_failed=sum(1 for p in pods if _failed(p)),
@@ -265,18 +282,40 @@ class NodeUsage:
     # (app name, memory request on this node), biggest first; "other" for pods of no app
     blocks: list[tuple[str, int]] = field(default_factory=list)
     pool: str = ""
+    mem_capacity: int = 0
+    # Really used, None when not measured. The whole node (metrics-server): its apps, the system, the other pods
+    cpu_used: float | None = None
+    mem_used: int | None = None
+    # (app name, memory used on this node), biggest first; None without a measure of the pods
+    used_blocks: list[tuple[str, int]] | None = None
+
+    @property
+    def measured(self) -> bool:
+        """The memory of the node and of its pods are known: the Nodes view shows what is really used."""
+        return self.mem_used is not None and self.used_blocks is not None
+
+    @property
+    def mem_rest(self) -> int:
+        """Used by the system, its cache and the pods of no app."""
+        return max((self.mem_used or 0) - sum(m for _, m in self.used_blocks or []), 0)
 
     @property
     def mem_ratio(self) -> float:
+        """Requests on allocatable."""
         return self.mem_req / self.mem_alloc if self.mem_alloc else 0.0
 
     @property
+    def used_ratio(self) -> float:
+        return (self.mem_used or 0) / self.mem_capacity if self.mem_capacity else 0.0
+
+    @property
     def cpu_ratio(self) -> float:
-        return self.cpu_req / self.cpu_alloc if self.cpu_alloc else 0.0
+        cpu = self.cpu_req if self.cpu_used is None else self.cpu_used
+        return cpu / self.cpu_alloc if self.cpu_alloc else 0.0
 
     @property
     def loaded(self) -> bool:
-        return max(self.mem_ratio, self.cpu_ratio) > LOADED_RATIO
+        return max(self.mem_ratio if self.mem_used is None else self.used_ratio, self.cpu_ratio) > LOADED_RATIO
 
     def as_dict(self) -> dict:
         return {
@@ -284,27 +323,51 @@ class NodeUsage:
             "pool": self.pool,
             "cpuAlloc": self.cpu_alloc,
             "memAlloc": self.mem_alloc,
+            "memCapacity": self.mem_capacity,
             "cpuReq": self.cpu_req,
             "memReq": self.mem_req,
+            "cpuUsed": self.cpu_used,
+            "memUsed": self.mem_used,
             "loaded": self.loaded,
             "blocks": [{"app": a, "mem": m} for a, m in self.blocks],
+            "usedBlocks": None if self.used_blocks is None else [{"app": a, "mem": m} for a, m in self.used_blocks],
         }
 
 
+def _biggest_first(by_app: dict[str, int]) -> list[tuple[str, int]]:
+    return sorted(by_app.items(), key=lambda b: -b[1])
+
+
 def node_usage(
-    nodes: list[dict], pods: list[dict], app_of: Callable[[dict], str | None], pool_labels: list[str] | None = None
+    nodes: list[dict],
+    pods: list[dict],
+    app_of: Callable[[dict], str | None],
+    pool_labels: list[str] | None = None,
+    node_metrics: dict[str, tuple[float, int]] | None = None,
+    pod_memory: dict[tuple[str, str], int] | None = None,
 ) -> list[NodeUsage]:
-    """Each node's allocatable and requests, split into apps by memory request."""
+    """Each node's allocatable, requests and real use, split into apps. `node_metrics`: (CPU, memory) used by node;
+    `pod_memory`: memory used by (namespace, pod), of the apps only: the rest of a node is what they do not explain."""
     usage = {}
     for node in nodes:
         meta, status = node.get("metadata") or {}, node.get("status") or {}
         allocatable = status.get("allocatable") or {}
         labels = meta.get("labels") or {}
         pool = next((labels[k] for k in pool_labels or [] if k in labels), "")
-        usage[meta.get("name")] = NodeUsage(
-            meta.get("name", ""), quantity(allocatable.get("cpu")), int(quantity(allocatable.get("memory"))), pool=pool
+        name, mem_alloc = meta.get("name", ""), int(quantity(allocatable.get("memory")))
+        capacity = int(quantity((status.get("capacity") or {}).get("memory"))) or mem_alloc
+        cpu_used, mem_used = (node_metrics or {}).get(name, (None, None))
+        usage[name] = NodeUsage(
+            name,
+            quantity(allocatable.get("cpu")),
+            mem_alloc,
+            pool=pool,
+            mem_capacity=capacity,
+            cpu_used=cpu_used,
+            mem_used=mem_used,
         )
     by_app: dict[str, dict[str, int]] = {name: {} for name in usage}
+    used_by_app: dict[str, dict[str, int]] = {name: {} for name in usage}
     for pod in filter(_active, pods):
         node = usage.get((pod.get("spec") or {}).get("nodeName"))
         if node is None:
@@ -312,8 +375,16 @@ def node_usage(
         cpu, _, mem, _ = _pod_resources(pod)
         node.cpu_req += cpu
         node.mem_req += mem
-        app = app_of(pod) or "other"
-        by_app[node.name][app] = by_app[node.name].get(app, 0) + mem
+        app = app_of(pod)
+        by_app[node.name][app or "other"] = by_app[node.name].get(app or "other", 0) + mem
+        meta = pod["metadata"]
+        used = (pod_memory or {}).get((meta.get("namespace", ""), meta["name"]))
+        if app and used:
+            used_by_app[node.name][app] = used_by_app[node.name].get(app, 0) + used
     for node in usage.values():
-        node.blocks = sorted(by_app[node.name].items(), key=lambda b: -b[1])
+        node.blocks = _biggest_first(by_app[node.name])
+        if pod_memory:
+            node.used_blocks = _biggest_first(used_by_app[node.name])
+            if node.mem_used is not None:  # two measures a few seconds apart: never less than its apps
+                node.mem_used = max(node.mem_used, sum(used_by_app[node.name].values()))
     return list(usage.values())

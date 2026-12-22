@@ -193,6 +193,43 @@ def test_node_usage_blocks():
     assert node_usage([_node("n3", "1", "1Gi")], [_pod("big", "1", "900Mi", node="n3")], lambda p: "a")[0].loaded
 
 
+def test_node_usage_is_what_is_really_used():
+    node = _node("n1", "4", "7Gi")
+    node["status"]["capacity"] = {"memory": "8Gi"}
+    pods = [
+        _pod("a1", "1", "3Gi", node="n1"),
+        _pod("a2", "1", "3Gi", node="n1"),
+        _pod("b1", node="n1"),
+        _pod("job", node="n1"),  # in the namespace of an app, but of no app
+        _pod("new", node="n1"),  # not measured yet
+    ]
+    apps = {"a1": "immich", "a2": "immich", "b1": "nextcloud", "new": "nextcloud"}
+    memory = {("immich", "a1"): 100, ("immich", "a2"): 200, ("immich", "b1"): 700, ("immich", "job"): 50}
+
+    def usage(node_metrics, memory):
+        return node_usage([node], pods, lambda p: apps.get(p["metadata"]["name"]), None, node_metrics, memory)[0]
+
+    n1 = usage({"n1": (0.5, 5000)}, memory)
+    assert n1.used_blocks == [("nextcloud", 700), ("immich", 300)] and n1.mem_rest == 4000 and n1.measured
+    assert n1.mem_capacity == 8 * 2**30 and n1.used_ratio == pytest.approx(5000 / 2**33)
+    assert n1.mem_ratio > 0.8 and not n1.loaded  # much reserved, little used
+    assert usage({"n1": (0.5, 7 * 2**30)}, memory).loaded and usage({"n1": (3.5, 5000)}, memory).loaded
+    assert usage({"n1": (0.5, 900)}, memory).mem_used == 1000  # never less than its apps
+    for missing in (usage({}, memory), usage({"n1": (0.5, 5000)}, {})):
+        assert not missing.measured
+    assert usage({}, memory).loaded  # not measured: its requests
+    assert n1.as_dict()["usedBlocks"][0] == {"app": "nextcloud", "mem": 700} and usage({}, {}).as_dict()["usedBlocks"] is None
+
+
+def test_memory_used_before_the_stop():
+    saved = {ann.REQUESTS: requests_annotation(1, 4096, 1500)}
+    off = app_resources(_app(AppState.OFF), [], {}, (None, None), saved)
+    assert (off.mem_request, off.mem_used, off.mem_used_before) == (4096, None, 1500)
+    assert app_resources(_app(), [], {}, (None, None), saved).mem_used_before is None  # on
+    old = {ann.REQUESTS: requests_annotation(1, 4096)}  # stopped by an older version, or not measured
+    assert app_resources(_app(AppState.OFF), [], {}, (None, None), old).mem_used_before is None
+
+
 def _app(state=AppState.ON, annotations=None):
     return App(
         "k3s",

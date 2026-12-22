@@ -89,7 +89,7 @@
     block.dataset.state = app.state;
     const locked = block.dataset.kind === "protected" && app.state === "on";
     $("use", block).setAttribute("href", sprite() + "#i-" + (locked ? "lock" : STATE_ICONS[app.state]));
-    const label = t("nodes.block", { app: app.app || app.name, state: stateWord(app.state), mem: mem(Number(block.dataset.blockMem)) });
+    const label = t("nodes.block", { app: app.app || app.name, state: stateWord(app.state), mem: block.dataset.sizeText });
     block.setAttribute("aria-label", label); block.title = label;
   }
   function setStates(key, app) {
@@ -100,13 +100,26 @@
     return elements.length > 0;
   }
 
+  // What an app that is off takes back once on: used before the stop, else its 7-day peak, else reserved.
+  function takes(r) {
+    if (r.memUsedBefore) return [r.memUsedBefore, t("nodes.takes_used", { mem: mem(r.memUsedBefore) })];
+    if (r.memPeak7d) return [r.memPeak7d, t("nodes.takes_peak", { mem: mem(r.memPeak7d) })];
+    return [r.memRequest, t("nodes.takes_reserved", { mem: mem(r.memRequest) })];
+  }
+
   function setCounts(element, app) {
     const r = app.resources;
     const fields = { memRequest: mem(r.memRequest), cpuRequest: cpu(r.cpuRequest), pods: r.podsReady + "/" + r.podsExpected, jobsRunning: String(r.jobsRunning),
       frees: t("app.frees", { mem: mem(r.memRequest), cpu: cpu(r.cpuRequest) }), freesMem: t("app.frees_mem", { mem: mem(r.memRequest) }) };
     Object.entries(fields).forEach(([key, text]) => $$(`[data-field="${key}"]`, element).forEach((f) => { f.textContent = text; }));
     const jobs = $("[data-chip=jobs]", element); if (jobs) jobs.hidden = !r.jobsRunning;
-    if (element.dataset.mem !== undefined) element.dataset.mem = r.memRequest;
+    const ghost = $(".ghost", element), [taken, takenText] = takes(r);
+    if (ghost) {
+      const largest = Number(ghost.closest("[data-largest]").dataset.largest);
+      $("[data-field=takes]", element).textContent = takenText;
+      ghost.style.width = (largest ? Math.min(taken / largest, 1) * 100 : 0) + "%";
+    }
+    if (element.dataset.mem !== undefined) element.dataset.mem = ghost ? taken : r.memRequest;
   }
 
   function elementsOf(key) { return $$(`[data-app="${CSS.escape(key)}"]`).filter((e) => !e.classList.contains("block")); }

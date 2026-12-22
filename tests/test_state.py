@@ -71,6 +71,11 @@ class FakeSource:
             ("immich", p["metadata"]["name"]): (0.1, 1000) for p in self.pods_list if p["metadata"]["namespace"] in namespaces
         }
 
+    def node_metrics(self):
+        if self.fail:
+            raise self.fail
+        return {n["metadata"]["name"]: (1.5, 5000) for n in self.nodes_list}
+
     def prometheus(self):
         return getattr(self, "prom", None)
 
@@ -349,6 +354,10 @@ def test_kubernetes_source(monkeypatch):
         assert source.prometheus().cluster == "k3s"
         custom.return_value.list_namespaced_custom_object.return_value = {"items": []}
         assert source.metrics(["immich"]) == {}
+        custom.return_value.list_cluster_custom_object.return_value = {
+            "items": [{"metadata": {"name": "n1"}, "usage": {"cpu": "1500m", "memory": "2Gi"}}]
+        }
+        assert source.node_metrics() == {"n1": (1.5, 2 * 2**30)}
 
 
 def test_attach_reports_bad_argocd_cluster():
@@ -389,10 +398,12 @@ async def test_metrics_and_resources():
     assert res.cpu_request == 0.5 and res.cpu_used == 0.1 and res.pods_expected == 2 and calls == [15]
     (node,) = cache.node_usage("k3s")
     assert node.blocks == [("immich", 2**30)]
+    assert node.used_blocks == [("immich", 1000)] and (node.cpu_used, node.mem_used, node.mem_rest) == (1.5, 5000, 4000)
     source.fail = RuntimeError("no metrics")
     with pytest.raises(asyncio.CancelledError):
         await cache.metrics_loop("k3s")
-    assert cache.stores["k3s"].usage == {}
+    assert cache.stores["k3s"].usage == {} and cache.stores["k3s"].node_metrics == {}
+    assert not cache.node_usage("k3s")[0].measured
 
 
 async def test_rss_loop():
