@@ -7,13 +7,14 @@
   <h2 id="cluster-{{ loop.index }}">{{ icon("server") }} {{ c.name }}</h2>
   {% if not c.reachable %}<p class="notice notice-error">{{ icon("error") }} {{ t("nodes.unreachable", error=c.error) }}</p>{% endif %}
   <div class="node-list">
+  <script type="application/json" class="placements">{{ c.placements | tojson }}</script>
   {% if not c.measured %}<p class="notice">{{ icon("info") }} {{ t("nodes.not_measured") }}</p>{% endif %}
   {% for node in c.nodes %}
   {% set real = node.measured %}
   {% set total = node.mem_capacity if real else node.mem_alloc %}
   {% set filled = node.mem_used if real else node.mem_req %}
   {% set text_key = "nodes.used" if real else "nodes.reserved" %}
-  <div class="node{% if node.loaded %} loaded{% endif %}" data-real="{{ real | lower }}" data-total="{{ total }}" data-filled="{{ filled }}" data-mem-room="{{ node.mem_alloc - node.mem_req }}" data-cpu-room="{{ (node.cpu_alloc - node.cpu_req) | round(3) }}" data-schedulable="{{ node.schedulable | lower }}">
+  <div class="node{% if node.loaded %} loaded{% endif %}" data-real="{{ real | lower }}" data-total="{{ total }}" data-filled="{{ filled }}" data-node="{{ node.name }}">
     <p class="node-head"><span class="node-name" title="{{ node.name }}"><strong>{{ node.name }}</strong>{% if node.pool %} <small>{{ node.pool }}</small>{% endif %}</span>
       <span class="node-figures"><span><strong>{{ t("nodes.of" if real else "nodes.of_reserved", used=filled | mem, total=total | mem) }}</strong></span>{% if real %}<span class="node-reserved">{{ t("nodes.reserved", mem=node.mem_req | mem) }}</span>{% endif %}<span class="node-cpu">{{ (node.cpu_req if node.cpu_used is none else node.cpu_used) | cpu }} / {{ node.cpu_alloc | cpu }}</span>{% if node.loaded %}<span class="badge badge-warn">{{ icon("warning") }} {{ t("nodes.loaded") }}</span>{% endif %}</span>
       <span class="node-free">{{ t("nodes.free" if real else "nodes.unreserved", mem=[total - filled, 0] | max | mem) }}</span></p>
@@ -41,7 +42,7 @@
     <h3>{{ t("nodes.off_on", cluster=c.name) }}</h3>
     <ul data-largest="{{ c.largest }}">
       {% for app in c.apps %}
-      <li class="off-row" data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}" data-mem="{{ app.resources.takes }}" data-mem-request="{{ app.resources.memRequest or 0 }}" data-cpu-request="{{ app.resources.cpuRequest or 0 }}" data-search="{{ search_text(app) }}">
+      <li class="off-row" data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}" data-mem="{{ app.resources.takes }}" data-mem-request="{{ app.resources.memRequest or 0 }}" data-mem-limit="{{ app.resources.memLimit or 0 }}" data-search="{{ search_text(app) }}">
         <button type="button" class="app-name" data-detail aria-label="{{ t("app.details", app=app.name) }}" title="{{ app.name }}">{{ app.name }}</button>
         {{ state(app) }}<span class="frees" data-field="takes">{{ t(app.resources.takes_key, mem=app.resources.takes | mem) }}</span>{{ switch(app) }}
         <div class="ghost-track" title="{{ t("nodes.scale", mem=app.resources.takes | mem) }}"><div class="ghost" style="width: {{ ([app.resources.takes / c.largest, 1] | min * 100) | round(2) if c.largest else 0.0 }}%"></div></div>

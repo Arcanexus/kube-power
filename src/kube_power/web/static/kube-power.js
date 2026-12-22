@@ -119,7 +119,7 @@
       $("[data-field=takes]", element).textContent = takenText;
       ghost.style.width = (largest ? Math.min(taken / largest, 1) * 100 : 0) + "%";
     }
-    if (element.dataset.memRequest !== undefined) { element.dataset.memRequest = r.memRequest || 0; element.dataset.cpuRequest = r.cpuRequest || 0; }
+    if (element.dataset.memRequest !== undefined) { element.dataset.memRequest = r.memRequest || 0; element.dataset.memLimit = r.memLimit || 0; }
     if (element.dataset.mem !== undefined) element.dataset.mem = ghost ? taken : r.memRequest;
   }
 
@@ -197,36 +197,36 @@
     const lines = [name + " · " + stateWord(block.dataset.state), [t("nodes.preview_here", { node: $(".node-name strong", block.closest(".node")).textContent }), block.dataset.sizeText]];
     if (blocks.length > 1) lines.push([t("nodes.preview_total"), t(real ? "nodes.used" : "nodes.reserved", { mem: mem(total) })]);
     if (real && row) lines.push([t("nodes.preview_app_reserved"), mem(Number(row.dataset.memRequest))]);
+    if (row) lines.push([t("nodes.card_limit"), Number(row.dataset.memLimit) ? mem(Number(row.dataset.memLimit)) : t("nodes.card_none")]);
     showCard(block, lines);
   }
-  // An app that is off: the nodes with enough room not reserved, all its pods on one node, and the memory it would take there.
+  // An app that is off: what each node says of it (computed by the server, placement.py) and the memory it would take there.
   function previewStart(row) {
     const name = row.dataset.app.slice(row.dataset.app.indexOf("/") + 1), list = $(".node-list", row.closest(".cluster"));
-    const memory = Number(row.dataset.memRequest), cpus = Number(row.dataset.cpuRequest);
+    const placement = JSON.parse($(".placements", list).textContent)[name];
+    if (!placement) return;  // it starts, or was just turned off: with the next refresh
     $$(".node", list).forEach((element) => {
-      const node = element.dataset, missing = [];
-      if (node.schedulable !== "true") { setFree(element, t("nodes.preview_closed"), "warn"); return; }
-      if (memory > Number(node.memRoom)) missing.push(mem(memory - Number(node.memRoom)));
-      if (cpus > Number(node.cpuRoom)) missing.push(cpu(Math.max(cpus - Number(node.cpuRoom), 0.01)));
-      if (missing.length) { setFree(element, t("nodes.preview_lacks", { missing: missing.join(" + "), app: name }), "warn"); return; }
-      const total = Number(node.total), filled = Number(node.filled), size = node.real === "true" ? Number(row.dataset.mem) : memory;
-      const tight = filled + size > total, ghost = document.createElement("span");
-      setFree(element, t(tight ? "nodes.preview_tight" : "nodes.preview_fits", { app: name }), tight ? "warn" : "ok");
-      ghost.className = "ghost-here"; ghost.dataset.tone = tight ? "warn" : "ok";
+      const node = element.dataset, there = placement.nodes[node.node], total = Number(node.total), filled = Number(node.filled);
+      setFree(element, there.text, there.tone);
+      if (!there.size) return;
+      const ghost = document.createElement("span");
+      ghost.className = "ghost-here"; ghost.dataset.tone = there.tone;
       ghost.style.left = Math.min(filled / total, 1) * 100 + "%";
-      ghost.style.width = Math.max(Math.min(size / total, 1 - filled / total), 0) * 100 + "%";
+      ghost.style.width = Math.max(Math.min(there.size / total, 1 - filled / total), 0) * 100 + "%";
       $(".bar", element).append(ghost);
     });
+    showCard(row, [name + " · " + stateWord(row.dataset.state), ...placement.card], true);
   }
-  // Above the block, or under it without room; `lines`: a title, then [label, value].
-  function showCard(anchor, [title, ...lines]) {
+  // Above the block, or under it without room (`under`: the other way round, not to hide the nodes); `lines`: a title, then [label, value].
+  function showCard(anchor, [title, ...lines], under = false) {
     const card = $("#hover-card"), heading = document.createElement("strong");
     heading.textContent = title;
     card.replaceChildren(heading, ...lines.flatMap((line) => line.map((text) => { const span = document.createElement("span"); span.textContent = text; return span; })));
     card.hidden = false;
     const at = anchor.getBoundingClientRect(), box = card.getBoundingClientRect(), width = document.documentElement.clientWidth;
     card.style.left = Math.max(8, Math.min(at.left + at.width / 2 - box.width / 2, width - box.width - 8)) + "px";
-    card.style.top = (at.top - box.height - 8 >= 64 ? at.top - box.height - 8 : at.bottom + 8) + "px";
+    const above = at.top - box.height - 8, below = at.bottom + 8, fits = below + box.height <= window.innerHeight;
+    card.style.top = ((under ? !fits : above >= 64) ? above : below) + "px";
   }
   // The bars were drawn again under the pointer, or under the focus.
   function previewAgain() {

@@ -15,9 +15,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from kube_power.model import AppState
+from kube_power.placement import NodeFit, Placement
+from kube_power.resources import NodeUsage
 from kube_power.web import api, login
 from kube_power.web.i18n import COOKIE as LANG_COOKIE
-from kube_power.web.i18n import LOCALES, t
+from kube_power.web.i18n import LOCALES, cpu, mem, t
 from kube_power.web.templating import STATIC, templates
 
 VIEWS = ("cards", "table", "nodes")
@@ -85,6 +87,47 @@ def _add_takes(app: dict) -> None:
             return
 
 
+def _fit_text(app: str, placement: Placement, fit: NodeFit) -> str:
+    """What a node says of an app that is off, all its pods or some of them having room there, or none."""
+    if fit.count:
+        key = "nodes.preview_fits" if fit.count == placement.total else "nodes.preview_some"
+        return t(key, app=app, count=fit.count, total=placement.total)
+    if fit.reason == "lacks":
+        lacks = [mem(fit.mem_lacks)] if fit.mem_lacks else []
+        lacks += [cpu(max(fit.cpu_lacks, 0.01))] if fit.cpu_lacks else []
+        return t("nodes.preview_lacks", app=app, missing=" + ".join(lacks))
+    return t(f"nodes.refused_{fit.reason}", detail=fit.detail)
+
+
+def _placement_view(app: dict, placement: Placement, nodes: list[NodeUsage]) -> dict:
+    """The preview of a start in the Nodes view: the text, the tone and the memory of the app for each node, and the
+    lines of the card."""
+    name, shown = app["name"], {}
+    for node in nodes:
+        fit = placement.nodes[node.name]
+        text, tone, size = _fit_text(name, placement, fit), "ok" if fit.count else "warn", 0
+        if fit.count:
+            share = fit.mem / placement.mem if placement.mem else fit.count / placement.total
+            size = round(app["resources"]["takes"] * share) if node.measured else fit.mem
+            free = node.mem_capacity - node.mem_used if node.measured else node.mem_alloc - node.mem_req
+            if size > free:
+                text, tone = t("nodes.preview_tight", app=name), "warn"
+            elif fit.mem_limit and fit.mem_limit > free:
+                text, tone = t("nodes.preview_over", app=name, mem=mem(fit.mem_limit)), "warn"
+        shown[node.name] = {"text": text, "tone": tone, "size": size}
+    limits = [mem(placement.mem_limit)] if placement.mem_limit else []
+    limits += [cpu(placement.cpu_limit)] if placement.cpu_limit else []
+    lines = [
+        (t("nodes.card_placed"), t("nodes.card_of", placed=placement.placed, total=placement.total)),
+        (t("nodes.preview_app_reserved"), f"{mem(placement.mem)}, {cpu(placement.cpu)}"),
+        (t("nodes.card_limit"), ", ".join(limits) or t("nodes.card_none")),
+        (t("nodes.card_nodes"), "; ".join(placement.rules)),
+        (t("nodes.card_apart"), ", ".join(placement.apart)),
+        (t("nodes.card_together"), ", ".join(placement.together)),
+    ]
+    return {"nodes": shown, "card": [line for line in lines if line[1]]}
+
+
 def _page(request: Request, template: str, view: str, cluster: str | None, **context) -> HTMLResponse:
     cache = api._cache(request)
     context.update(
@@ -146,6 +189,8 @@ def mount(app: FastAPI) -> None:
         for name in names:
             reachable, error = cache.reachable(name)
             nodes_, apps = cache.node_usage(name), [a for a in listed if a["cluster"] == name]
+            placements = cache.placements(name)
+            by_name = {a["name"]: a for a in apps}
             shown.append(
                 {
                     "name": name,
@@ -154,7 +199,8 @@ def mount(app: FastAPI) -> None:
                     "nodes": nodes_,
                     "measured": all(n.measured for n in nodes_),
                     "apps": apps,
-                    "by_name": {a["name"]: a for a in apps},
+                    "by_name": by_name,
+                    "placements": {n: _placement_view(by_name[n], p, nodes_) for n, p in placements.items() if n in by_name},
                     "largest": max((n.mem_capacity for n in nodes_), default=0),
                 }
             )

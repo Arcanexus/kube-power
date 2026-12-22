@@ -1,3 +1,4 @@
+import json
 import re
 from html.parser import HTMLParser
 
@@ -248,20 +249,59 @@ def test_nodes_show_what_is_really_used():
     assert "Système, cache et autres pods : 2 Gio" in page and 'class="reserved-mark" style="left: 75.0%"' in page
 
 
-def test_nodes_carry_what_the_preview_needs():
+def _preview(template: dict | None, node: dict | None = None) -> dict:
+    """What the Nodes view says of immich, off, with this pod template (None: its workload is gone)."""
     sources = _sources()
-    sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations=OFF)
-    c, _ = _client(_settings(), sources)
+    k3s = sources["k3s"]
+    k3s.objects["Application"][0] = _app("immich", "immich", annotations=OFF)
+    if template is None:
+        k3s.objects["Deployment"] = [d for d in k3s.objects["Deployment"] if d["metadata"]["name"] != "immich"]
+    for deployment in k3s.objects["Deployment"]:
+        if deployment["metadata"]["name"] == "immich":
+            deployment["metadata"]["annotations"] = {ann.REPLICAS: "2"}
+            deployment["spec"]["template"] = {"spec": template}
+    c, cache = _client(_settings(), sources)
     with c:
+        cache.stores["k3s"].nodes[0].update(node or {})
         page = c.get("/nodes?cluster=k3s").text
-    elements = [a for _, a, _ in _parse(page).elements]
-    (node,) = [a for a in elements if "data-mem-room" in a]
+    assert '"nodes.card_none"' in page and 'id="hover-card"' in page
+    return json.loads(page.split('class="placements">')[1].split("</script>")[0])["immich"]
+
+
+def _containers(memory: str, limit: str = "") -> dict:
+    resources = {"requests": {"memory": memory, "cpu": "100m"}} | ({"limits": {"memory": limit}} if limit else {})
+    return {"containers": [{"resources": resources}]}
+
+
+def test_nodes_say_where_an_app_that_is_off_could_go():
     gib = 1024**3
-    assert (node["data-total"], node["data-real"], node["data-schedulable"]) == (str(8 * gib), "false", "true")
-    assert float(node["data-cpu-room"]) > 0 and int(node["data-mem-room"]) <= 8 * gib
-    (row,) = [a for a in elements if a.get("data-app") == "k3s/immich" and "off-row" in a.get("class", "")]
-    assert (row["data-mem-request"], row["data-cpu-request"]) == (str(2 * gib), "0.5")
-    assert '"nodes.preview_fits"' in page and 'id="hover-card"' in page
+    fits = _preview(_containers("1Gi", "2Gi"))
+    assert fits["nodes"]["node-1"] == {"text": "immich devrait tenir ici", "tone": "ok", "size": 2 * gib}
+    assert dict(fits["card"]) == {
+        "Pods qui ont une place": "2 sur 2",
+        "Réservé": "2 Gio, 0,2 CPU",
+        "Limite": "4 Gio",
+    }
+    some = _preview(_containers("5Gi"))
+    assert some["nodes"]["node-1"] == {"text": "Pods qui tiennent ici : 1 sur 2", "tone": "ok", "size": 5 * gib}
+    assert some["card"][0][1] == "1 sur 2" and dict(some["card"])["Limite"] == "aucune"
+    over = _preview(_containers("1Gi", "6Gi"))["nodes"]["node-1"]
+    assert (over["text"], over["tone"]) == ("immich tient, mais pas jusqu'à sa limite (12 Gio)", "warn")
+    lacks = _preview(_containers("9Gi"))["nodes"]["node-1"]
+    assert lacks == {"text": "Il manque 1 Gio pour immich", "tone": "warn", "size": 0}
+
+
+def test_nodes_say_which_rule_keeps_an_app_away():
+    selector = _preview(_containers("1Gi") | {"nodeSelector": {"disk": "ssd"}})
+    assert selector["nodes"]["node-1"]["text"] == "Sélecteur non respecté : disk=ssd"
+    assert ["Nœuds exigés", "disk=ssd"] in selector["card"]
+    cordoned = _preview(_containers("1Gi"), {"spec": {"unschedulable": True}})
+    assert cordoned["nodes"]["node-1"]["text"] == "N'accepte pas de nouveaux pods (cordon)"
+
+
+def test_an_app_without_a_known_pod_counts_as_one():
+    # its operator creates its workloads again: the requests saved at the stop
+    assert dict(_preview(None)["card"])["Réservé"] == "2 Gio, 0,5 CPU"
 
 
 def test_an_app_that_is_off_takes_back_what_it_really_used():

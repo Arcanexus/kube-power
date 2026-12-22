@@ -46,11 +46,11 @@ def quantity(value: str | int | float | None) -> float:
     return int(number) if match[2] and _SUFFIXES[match[2]] >= 1 and number.is_integer() else number
 
 
-def _active(pod: dict) -> bool:
+def active(pod: dict) -> bool:
     return (pod.get("status") or {}).get("phase") in ACTIVE_PHASES
 
 
-def _pod_resources(pod: dict) -> tuple[float, float, int, int]:
+def pod_resources(pod: dict) -> tuple[float, float, int, int]:
     """A pod's effective requests and limits: its containers, or its biggest init container when bigger."""
     spec = pod.get("spec") or {}
 
@@ -69,8 +69,8 @@ def _pod_resources(pod: dict) -> tuple[float, float, int, int]:
 def sum_requests(pods: list[dict]) -> tuple[float, float, int, int]:
     """(CPU request, CPU limit, memory request, memory limit) of the pods still running or pending."""
     totals = [0.0, 0.0, 0, 0]
-    for pod in filter(_active, pods):
-        for i, value in enumerate(_pod_resources(pod)):
+    for pod in filter(active, pods):
+        for i, value in enumerate(pod_resources(pod)):
             totals[i] += value
     return totals[0], totals[1], int(totals[2]), int(totals[3])
 
@@ -266,7 +266,7 @@ def app_resources(
         pods_ready=sum(1 for p in pods if _ready(p) and not _job_pod(p)),
         pods_expected=sum(w.replicas or 0 for w in app.workloads if w.kind in SCALED_KINDS),
         pods_failed=sum(1 for p in pods if _failed(p)),
-        jobs_running=sum(1 for p in pods if _job_pod(p) and _active(p)),
+        jobs_running=sum(1 for p in pods if _job_pod(p) and active(p)),
         cronjobs_active=sum(1 for w in cronjobs if not w.suspend),
         cronjobs_suspended=sum(1 for w in cronjobs if w.suspend),
     )
@@ -378,11 +378,11 @@ def node_usage(
         )
     by_app: dict[str, dict[str, int]] = {name: {} for name in usage}
     used_by_app: dict[str, dict[str, int]] = {name: {} for name in usage}
-    for pod in filter(_active, pods):
+    for pod in filter(active, pods):
         node = usage.get((pod.get("spec") or {}).get("nodeName"))
         if node is None:
             continue
-        cpu, _, mem, _ = _pod_resources(pod)
+        cpu, _, mem, _ = pod_resources(pod)
         node.cpu_req += cpu
         node.mem_req += mem
         app = app_of(pod)

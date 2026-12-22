@@ -19,8 +19,8 @@ everything aligned.
 - **Nodes**: the colour of a block is the state of its app. The apps that are off are listed under the nodes of
   their cluster with their switch and a dashed bar at the scale of the largest node. The bars show the memory really
   used (apps, then the rest of the node hatched) over the capacity; a dashed line marks the requests. Not measured:
-  the requests, with a message. Pointing at an app shows what its stop or its start changes on each node; nothing
-  moves meanwhile, and a touch screen loses no information (the detail panel has it).
+  the requests, with a message. Pointing at an app shows what its stop or its start changes on each node; where it
+  could go is computed by the server (`placement.py`, a simplified scheduler: required rules only); nothing moves meanwhile. Touch screens have the detail panel, not the preview.
 - **Toolbar**: the same search and All / On / Off filter in the three views, with counts and the memory freed.
 - **Languages**: one JSON file per language in `src/kube_power/web/locales/`. The browser's language is used,
   English when it is not available; the user menu can force one (cookie). The API and the logs stay in English.
