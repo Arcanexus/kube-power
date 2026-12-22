@@ -1,7 +1,9 @@
 # Table view
 
-One row per app, sorted by reserved memory; every column sorts, and the state, namespace and kind filters
-narrow the list.
+One row per app, sorted by reserved memory; every column sorts. The
+[search and the state filter](ui-cards.md#search-and-state-filter) are those of the Cards view, and the namespace
+and kind filters narrow the list further. The actions start with the links to Argo CD and to the app, always in
+the same place, then the switch.
 
 ![Table view](images/table.png)
 

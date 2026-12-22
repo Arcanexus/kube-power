@@ -15,8 +15,8 @@
 
   // Screenshot tour
   var captions = {
-    "cards": "Cards, the default view: the apps grouped by category, namespace or cluster, each with its switch, its reserved memory and CPU, its pods and its links to Argo CD and to the app.",
-    "table": "Table: one row per app, sorted by reserved memory, every column sortable, filters by state, namespace and kind.",
+    "cards": "Cards, the default view: the apps grouped by category, namespace or cluster, each with its switch, its reserved memory and CPU, its pods and its links to Argo CD and to the app; search as you type, filter by state.",
+    "table": "Table: one row per app, sorted by reserved memory, every column sortable, a search as you type, filters by state, namespace and kind.",
     "nodes": "Nodes: one bar per node split into apps by reserved memory, busy nodes marked, so you see which app to turn off to make room.",
     "detail": "App details: state, links, requests, limits, current use and 7-day peak, what goes to 0, its pods and its last actions.",
     "confirm": "The stop asks first, in full sentences: what goes to 0, what it frees, and that no data is deleted.",

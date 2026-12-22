@@ -169,6 +169,35 @@ def test_table_nodes_history_and_detail():
         assert 'aria-label="Ouvrir immich dans Argo CD"' in detail
 
 
+def test_cards_and_table_have_a_search_and_a_state_filter():
+    c, _ = _client(_settings())
+    with c:
+        for view in ("/cards", "/table"):
+            page = c.get(view).text
+            elements = _parse(page).elements
+            (search,) = [a for tag, a, _ in elements if tag == "input" and a.get("data-filter") == "search"]
+            assert search["type"] == "search" and search["aria-label"] == "Rechercher une application"
+            (state,) = [a for tag, a, _ in elements if tag == "select" and a.get("data-filter") == "state"]
+            assert state is not None
+            assert '<option value="on">allumée</option>' in page and '<option value="off">éteinte</option>' in page
+            # what the search looks in: name, cluster, category, namespaces
+            (immich,) = [a for _, a, _ in elements if a.get("data-app") == "k3s/immich" and "data-search" in a]
+            assert {"immich", "k3s"} <= set(immich["data-search"].split())
+
+
+def test_table_actions_start_with_aligned_links():
+    c, _ = _client(_settings())
+    with c:
+        page = c.get("/table").text
+    for key in ("k3s/immich", "lab/web"):
+        row = page[page.index(f'data-app="{key}"') :]
+        actions = row[row.index('<td class="actions">') : row.index("</tr>")]
+        slots = [a for _, a, _ in _parse(actions).elements if a.get("class") in ("icon-link", "icon-slot")]
+        assert len(slots) == 2, key  # a missing link keeps its place, so that the columns stay aligned
+        last = max(actions.rindex(f'class="{name}"') for name in ("icon-link", "icon-slot") if f'class="{name}"' in actions)
+        assert last < actions.index('role="switch"'), key
+
+
 def test_static_and_formats():
     c, _ = _client(_settings())
     with c:

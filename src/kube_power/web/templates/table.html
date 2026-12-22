@@ -1,12 +1,13 @@
-{% extends "base.html" %}{% set title = "tableau" %}
+{% extends "base.html" %}{% from "_macros.html" import filters %}{% set title = "tableau" %}
 {% block content %}
 <div class="toolbar">
   <h1>Applications</h1>
   <div class="filters" role="group" aria-label="Filtres">
-    <label>État <select data-filter="state"><option value="">tous</option>{% for key, word in STATE_WORDS.items() %}<option value="{{ key }}">{{ word }}</option>{% endfor %}</select></label>
+    {{ filters() }}
     <label>Namespace <select data-filter="namespaces"><option value="">tous</option>{% for ns in namespaces %}<option value="{{ ns }}">{{ ns }}</option>{% endfor %}</select></label>
     <label>Type <select data-filter="kind"><option value="">tous</option><option value="simple">simple</option><option value="operator">opérateur</option><option value="protected">protégée</option><option value="unstoppable">sans interrupteur</option></select></label>
   </div>
+  <p class="filter-count" data-filter-count role="status"></p>
 </div>
 <div class="table-wrap">
 <table class="apps" data-sortable>

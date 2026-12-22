@@ -1,5 +1,5 @@
-{% from "_macros.html" import icon, state, switch, retry, chips, links, since %}
-<article class="app-card" data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}">
+{% from "_macros.html" import icon, state, switch, retry, chips, links, since, search_text %}
+<article class="app-card" data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}" data-search="{{ search_text(app) }}">
   <header>
     <h3><button type="button" class="app-name" data-detail aria-label="Détails de {{ app.name }}">{{ app.name }}</button></h3>
     {{ switch(app) }}

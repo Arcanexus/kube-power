@@ -45,9 +45,22 @@
 </ul>
 {%- endmacro %}
 
-{% macro links(app) -%}
-{% if app.argocdUrl %}<a class="icon-link" href="{{ app.argocdUrl }}" target="_blank" rel="noopener" aria-label="Ouvrir {{ app.name }} dans Argo CD" title="Ouvrir {{ app.name }} dans Argo CD">{{ icon("argo") }}</a>{% endif %}
-{% if app.ingressUrl %}<a class="icon-link" href="{{ app.ingressUrl }}" target="_blank" rel="noopener" aria-label="Ouvrir {{ app.name }}" title="Ouvrir {{ app.name }}">{{ icon("external-link") }}</a>{% endif %}
+{# What the search field looks in (kube-power.js). #}
+{% macro search_text(app) -%}
+{{ [app.name, app.cluster, app.category or "", app.namespaces | join(" ")] | join(" ") }}
+{%- endmacro %}
+
+{# The search and the state filter of the Cards and Table views, applied by kube-power.js while typing. #}
+{% macro filters() -%}
+<input type="search" data-filter="search" placeholder="Rechercher…" aria-label="Rechercher une application" title="Nom, cluster, catégorie ou namespace" autocomplete="off" spellcheck="false">
+<label>État <select data-filter="state"><option value="">tous</option>{% for key, word in STATE_WORDS.items() %}<option value="{{ key }}">{{ word }}</option>{% endfor %}</select></label>
+{%- endmacro %}
+
+{# aligned: a missing link keeps its place (the actions column of the table). #}
+{% macro links(app, aligned=false) -%}
+{% set slot = '<span class="icon-slot"></span>' | safe if aligned else "" %}
+{% if app.argocdUrl %}<a class="icon-link" href="{{ app.argocdUrl }}" target="_blank" rel="noopener" aria-label="Ouvrir {{ app.name }} dans Argo CD" title="Ouvrir {{ app.name }} dans Argo CD">{{ icon("argo") }}</a>{% else %}{{ slot }}{% endif %}
+{% if app.ingressUrl %}<a class="icon-link" href="{{ app.ingressUrl }}" target="_blank" rel="noopener" aria-label="Ouvrir {{ app.name }}" title="Ouvrir {{ app.name }}">{{ icon("external-link") }}</a>{% else %}{{ slot }}{% endif %}
 {%- endmacro %}
 
 {% macro since(app) -%}

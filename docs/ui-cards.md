@@ -13,9 +13,17 @@ Apps grouped by category (the label `power.arcanexus.com/category` on the Applic
 cluster, one column on phones and up to four on wide screens. Each card has its switch, its reserved memory
 and CPU, its pods (ready / expected), its running jobs, and icon links to Argo CD and to the app itself.
 
+## Search and state filter
+
+The search field narrows the list while you type. It looks in the name, cluster, category and namespaces of
+each app, ignores case and accents, and an app must match every word. The **État** filter keeps one state,
+such as **allumée** or **éteinte**; an app that changes state enters or leaves the list at once. Both work
+together, in this view and in the [Table view](ui-table.md), and stay set in the browser tab when you change
+view or grouping.
+
 ## States
 
-Each state has an icon and a word, never only a colour, and every change is announced to screen readers:
+Each state has an icon and a word, never only a colour, and every change is announced to screen readers. The card of an app that is off also has a red border:
 
 | State | Word | Meaning |
 | --- | --- | --- |

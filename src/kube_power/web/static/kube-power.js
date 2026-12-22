@@ -55,6 +55,7 @@
         button.disabled = busy; button.title = busy ? "Une action est en cours" : verb + " " + name;
       }
     });
+    applyFilters();
   }
 
   function setCounts(element, app) {
@@ -154,11 +155,34 @@
     rows.sort((a, b) => (value(a) > value(b) ? 1 : value(a) < value(b) ? -1 : 0) * (descending ? -1 : 1));
     rows.forEach((row) => table.tBodies[0].appendChild(row));
   }
-  function filterTable() {
-    const filters = $$("[data-filter]").map((s) => [s.dataset.filter, s.value]).filter(([, v]) => v);
-    $$("table.apps tbody tr[data-app]").forEach((row) => {
-      row.hidden = !filters.every(([key, v]) => (key === "namespaces" ? (row.dataset.namespaces || "").split(" ").includes(v) : row.dataset[key] === v));
+  // Search and filters of the Cards and Table views, applied while typing and after each state change.
+  const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function applyFilters() {
+    const fields = $$("[data-filter]"); if (!fields.length) return;
+    const filters = fields.map((f) => [f.dataset.filter, f.value.trim()]).filter(([, v]) => v);
+    const matches = (app) => filters.every(([key, v]) => {
+      if (key === "search") { const text = plain(app.dataset.search); return plain(v).split(/\s+/).every((word) => text.includes(word)); }
+      return key === "namespaces" ? app.dataset.namespaces.split(" ").includes(v) : app.dataset[key] === v;
     });
+    const apps = $$("main [data-search]");
+    apps.forEach((app) => { app.hidden = !matches(app); });
+    $$(".group").forEach((group) => {
+      const shown = $$("[data-search]:not([hidden])", group).length;
+      group.hidden = !shown; $("h2 small", group).textContent = shown;
+    });
+    const shown = apps.filter((app) => !app.hidden).length;
+    const text = !filters.length ? "" : shown ? `${shown} sur ${apps.length}` : "Aucune application ne correspond.";
+    const count = $("[data-filter-count]"); if (count.textContent !== text) count.textContent = text;
+  }
+  // The search and the state are kept in the tab, from one view or grouping to another.
+  const KEPT_FILTERS = ["search", "state"];
+  function saveFilters() {
+    try { KEPT_FILTERS.forEach((key) => sessionStorage.setItem("kp-filter-" + key, $(`[data-filter=${key}]`).value)); } catch (e) { /* private mode */ }
+  }
+  function restoreFilters() {
+    if (!$("[data-filter]")) return;
+    try { KEPT_FILTERS.forEach((key) => { $(`[data-filter=${key}]`).value = sessionStorage.getItem("kp-filter-" + key) || ""; }); } catch (e) { /* private mode */ }
+    applyFilters();
   }
 
   function localTimes(root = document) {
@@ -184,8 +208,8 @@
   });
   document.addEventListener("change", (event) => {
     if (event.target.matches("[data-autosubmit]")) event.target.form.submit();
-    if (event.target.matches("[data-filter]")) filterTable();
   });
+  document.addEventListener("input", (event) => { if (event.target.matches("[data-filter]")) { saveFilters(); applyFilters(); } });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDetail(); });
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -195,6 +219,7 @@
     const home = $("[data-home]");
     if (home && VIEWS.includes(remembered)) home.setAttribute("href", remembered + location.search);
     localTimes();
+    restoreFilters();
     if ($("[data-app]")) { connect(); setInterval(refetch, REFRESH); }
   });
 })();
