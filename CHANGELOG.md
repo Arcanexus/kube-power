@@ -11,6 +11,8 @@ and the chart).
 
 ### Added
 
+- Nodes view: pointing at an app (or reaching it with the keyboard) shows its blocks on every node, its figures and the memory
+  each node gains without it; for an app that is off, the nodes where it should fit, or what is missing.
 - Nodes view: the bars show the memory really used on each node, by app, then by the system and the other pods, with a line
   for what is reserved; "loaded" follows the real use. Without a measure, the reserved memory as before, and it is said.
 - What an app really used is saved when it is turned off: the Nodes view shows it as the memory the app takes back (else

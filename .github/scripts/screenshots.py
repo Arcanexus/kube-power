@@ -309,6 +309,7 @@ SHOTS = {
     "cards": ("cards", 1280, 900, "light", None),
     "table": ("table", 1280, 720, "light", None),
     "nodes": ("nodes", 1280, 640, "light", None),
+    "nodes-hover": ("nodes", 1280, 640, "light", "hover"),
     "detail": ("cards", 1280, 900, "light", "detail"),
     "confirm": ("cards", 1280, 900, "light", "confirm"),
     "dark": ("cards", 1280, 900, "dark", None),
@@ -339,6 +340,8 @@ async def shoot(names):
             elif action == "confirm":
                 await page.click('[data-app="k3s/immich"] [role=switch]')
                 await page.wait_for_selector("[role=switch][data-armed]")
+            elif action == "hover":
+                await page.hover('.block[data-app="k3s/immich"]')
             await page.wait_for_timeout(300)
             await page.screenshot(path=str(IMAGES / f"{name}.png"))
             await page.close()

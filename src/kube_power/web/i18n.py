@@ -28,6 +28,9 @@ SCRIPT_PREFIXES = (
     "filter.freed",
     "nodes.block",
     "nodes.takes",
+    "nodes.preview",
+    "nodes.used",
+    "nodes.reserved",
 )
 
 current: ContextVar[str] = ContextVar("lang", default=DEFAULT)

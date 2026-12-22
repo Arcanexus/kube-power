@@ -248,6 +248,22 @@ def test_nodes_show_what_is_really_used():
     assert "Système, cache et autres pods : 2 Gio" in page and 'class="reserved-mark" style="left: 75.0%"' in page
 
 
+def test_nodes_carry_what_the_preview_needs():
+    sources = _sources()
+    sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations=OFF)
+    c, _ = _client(_settings(), sources)
+    with c:
+        page = c.get("/nodes?cluster=k3s").text
+    elements = [a for _, a, _ in _parse(page).elements]
+    (node,) = [a for a in elements if "data-mem-room" in a]
+    gib = 1024**3
+    assert (node["data-total"], node["data-real"], node["data-schedulable"]) == (str(8 * gib), "false", "true")
+    assert float(node["data-cpu-room"]) > 0 and int(node["data-mem-room"]) <= 8 * gib
+    (row,) = [a for a in elements if a.get("data-app") == "k3s/immich" and "off-row" in a.get("class", "")]
+    assert (row["data-mem-request"], row["data-cpu-request"]) == (str(2 * gib), "0.5")
+    assert '"nodes.preview_fits"' in page and 'id="hover-card"' in page
+
+
 def test_an_app_that_is_off_takes_back_what_it_really_used():
     def row(requests, peaks):
         sources = _sources()

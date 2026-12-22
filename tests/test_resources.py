@@ -221,6 +221,16 @@ def test_node_usage_is_what_is_really_used():
     assert n1.as_dict()["usedBlocks"][0] == {"app": "nextcloud", "mem": 700} and usage({}, {}).as_dict()["usedBlocks"] is None
 
 
+def test_a_node_that_takes_no_new_pod():
+    def schedulable(spec):
+        return node_usage([_node("n1", "4", "8Gi") | {"spec": spec}], [], lambda p: None)[0].as_dict()["schedulable"]
+
+    assert schedulable({}) and schedulable({"taints": [{"key": "a", "effect": "PreferNoSchedule"}]})
+    assert not schedulable({"unschedulable": True})
+    assert not schedulable({"taints": [{"key": "node.kubernetes.io/not-ready", "effect": "NoExecute"}]})
+    assert not schedulable({"taints": [{"key": "node-role.kubernetes.io/control-plane", "effect": "NoSchedule"}]})
+
+
 def test_memory_used_before_the_stop():
     saved = {ann.REQUESTS: requests_annotation(1, 4096, 1500)}
     off = app_resources(_app(AppState.OFF), [], {}, (None, None), saved)

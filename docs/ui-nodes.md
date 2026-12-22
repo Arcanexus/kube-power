@@ -12,7 +12,27 @@ The colour and the icon of a block are those of the [state](ui-cards.md#states) 
 blue while it turns off or on, dashed orange when interrupted, red in error, grey with a lock when protected. A
 block too narrow for its name shows its icon only; its tooltip has the name, state and memory.
 
-Where the figures come from:
+## Pointing at an app
+
+With a mouse (or the keyboard: `Tab` to reach an app, `Esc` to dismiss), the view shows what a stop or a start changes:
+
+- **An app that is on**: its blocks stand out on every node, the others fade, a card gives its name, its memory on this
+  node and on all of them and what it reserves, and each node it runs on says how much memory is free without it. A
+  protected app cannot be stopped: its card only.
+- **An app that is off**, in the list under the nodes: each node says whether the app should fit there, or how much
+  memory or CPU is missing. Where it fits, a dashed block shows the memory it takes back; in orange when the node has the
+  room to reserve but its memory runs short.
+
+![Pointing at an app that runs on two nodes](images/nodes-hover.png)
+
+Whether an app fits is an estimate: its requests against what is not reserved on the node, as Kubernetes does, but
+with all its pods on the same node and without its placement rules (affinity, volumes). A cordoned or tainted node is said
+to take no new pod.
+
+On a touch screen there is no pointing: tapping a block opens the detail panel, with the same figures.
+
+## Where the figures come from
+
 
 | Figure | Source |
 |---|---|

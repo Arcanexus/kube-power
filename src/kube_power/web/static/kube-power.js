@@ -90,7 +90,7 @@
     const locked = block.dataset.kind === "protected" && app.state === "on";
     $("use", block).setAttribute("href", sprite() + "#i-" + (locked ? "lock" : STATE_ICONS[app.state]));
     const label = t("nodes.block", { app: app.app || app.name, state: stateWord(app.state), mem: block.dataset.sizeText });
-    block.setAttribute("aria-label", label); block.title = label;
+    block.setAttribute("aria-label", label);
   }
   function setStates(key, app) {
     const elements = elementsOf(key);
@@ -119,6 +119,7 @@
       $("[data-field=takes]", element).textContent = takenText;
       ghost.style.width = (largest ? Math.min(taken / largest, 1) * 100 : 0) + "%";
     }
+    if (element.dataset.memRequest !== undefined) { element.dataset.memRequest = r.memRequest || 0; element.dataset.cpuRequest = r.cpuRequest || 0; }
     if (element.dataset.mem !== undefined) element.dataset.mem = ghost ? taken : r.memRequest;
   }
 
@@ -138,6 +139,7 @@
       }
       if (document.body.dataset.view === "nodes") await refreshBars();
       applyFilters();
+      previewAgain();
     } catch (e) { /* offline: the live indicator says so */ }
   }
   // The bars are drawn by the server: take them again from the page, and keep the focus where it was.
@@ -152,6 +154,106 @@
       const block = focused && $(`.block[data-app="${CSS.escape(focused)}"]`, list); if (block) block.focus();
     });
   }
+
+  // --- nodes: pointing at an app (or reaching it with the keyboard) shows what turning it off or on changes --------
+  let previewed = null, pointer = null, clearTimer;
+  const PREVIEWABLE = ".block, .off-row";
+  function clearPreview() {
+    clearTimeout(clearTimer);
+    if (!previewed) return;
+    previewed = null;
+    $("#hover-card").hidden = true;
+    $$(".ghost-here").forEach((ghost) => ghost.remove());
+    $$(".node-list").forEach((list) => list.classList.remove("previewing"));
+    $$(".block.hot").forEach((block) => block.classList.remove("hot"));
+    $$(".node-free[data-preview]").forEach((free) => { delete free.dataset.preview; delete free.dataset.tone; });
+  }
+  function preview(element) {
+    clearTimeout(clearTimer);
+    if (previewed === element) return;
+    clearPreview();
+    previewed = element;
+    if (element.matches(".off-row")) previewStart(element);
+    else if (element.dataset.app) previewStop(element);
+    else showCard(element, [element.dataset.tip]);
+  }
+  function setFree(node, text, tone) {
+    const free = $(".node-free", node);
+    free.dataset.preview = text; free.dataset.tone = tone;  // drawn over the free memory: nothing moves
+  }
+  // An app that is on: its blocks on every node, and what each node gets back without it.
+  function previewStop(block) {
+    const key = block.dataset.app, name = key.slice(key.indexOf("/") + 1);
+    const blocks = $$(`.block[data-app="${CSS.escape(key)}"]`), row = elementsOf(key)[0];
+    block.closest(".node-list").classList.add("previewing");
+    blocks.forEach((b) => {
+      const node = b.closest(".node").dataset;
+      b.classList.add("hot");
+      if (b.dataset.kind === "protected") return;
+      const free = Math.max(Number(node.total) - Number(node.filled), 0) + Number(b.dataset.size);
+      setFree(b.closest(".node"), t(node.real === "true" ? "nodes.preview_free" : "nodes.preview_unreserved", { mem: mem(free), app: name }), "ok");
+    });
+    const real = block.closest(".node").dataset.real === "true", total = blocks.reduce((sum, b) => sum + Number(b.dataset.size), 0);
+    const lines = [name + " · " + stateWord(block.dataset.state), [t("nodes.preview_here", { node: $(".node-name strong", block.closest(".node")).textContent }), block.dataset.sizeText]];
+    if (blocks.length > 1) lines.push([t("nodes.preview_total"), t(real ? "nodes.used" : "nodes.reserved", { mem: mem(total) })]);
+    if (real && row) lines.push([t("nodes.preview_app_reserved"), mem(Number(row.dataset.memRequest))]);
+    showCard(block, lines);
+  }
+  // An app that is off: the nodes with enough room not reserved, all its pods on one node, and the memory it would take there.
+  function previewStart(row) {
+    const name = row.dataset.app.slice(row.dataset.app.indexOf("/") + 1), list = $(".node-list", row.closest(".cluster"));
+    const memory = Number(row.dataset.memRequest), cpus = Number(row.dataset.cpuRequest);
+    $$(".node", list).forEach((element) => {
+      const node = element.dataset, missing = [];
+      if (node.schedulable !== "true") { setFree(element, t("nodes.preview_closed"), "warn"); return; }
+      if (memory > Number(node.memRoom)) missing.push(mem(memory - Number(node.memRoom)));
+      if (cpus > Number(node.cpuRoom)) missing.push(cpu(Math.max(cpus - Number(node.cpuRoom), 0.01)));
+      if (missing.length) { setFree(element, t("nodes.preview_lacks", { missing: missing.join(" + "), app: name }), "warn"); return; }
+      const total = Number(node.total), filled = Number(node.filled), size = node.real === "true" ? Number(row.dataset.mem) : memory;
+      const tight = filled + size > total, ghost = document.createElement("span");
+      setFree(element, t(tight ? "nodes.preview_tight" : "nodes.preview_fits", { app: name }), tight ? "warn" : "ok");
+      ghost.className = "ghost-here"; ghost.dataset.tone = tight ? "warn" : "ok";
+      ghost.style.left = Math.min(filled / total, 1) * 100 + "%";
+      ghost.style.width = Math.max(Math.min(size / total, 1 - filled / total), 0) * 100 + "%";
+      $(".bar", element).append(ghost);
+    });
+  }
+  // Above the block, or under it without room; `lines`: a title, then [label, value].
+  function showCard(anchor, [title, ...lines]) {
+    const card = $("#hover-card"), heading = document.createElement("strong");
+    heading.textContent = title;
+    card.replaceChildren(heading, ...lines.flatMap((line) => line.map((text) => { const span = document.createElement("span"); span.textContent = text; return span; })));
+    card.hidden = false;
+    const at = anchor.getBoundingClientRect(), box = card.getBoundingClientRect(), width = document.documentElement.clientWidth;
+    card.style.left = Math.max(8, Math.min(at.left + at.width / 2 - box.width / 2, width - box.width - 8)) + "px";
+    card.style.top = (at.top - box.height - 8 >= 64 ? at.top - box.height - 8 : at.bottom + 8) + "px";
+  }
+  // The bars were drawn again under the pointer, or under the focus.
+  function previewAgain() {
+    if (!previewed) return;
+    const under = pointer ? document.elementFromPoint(pointer.x, pointer.y) : document.activeElement;
+    clearPreview();
+    const element = under && under.closest(PREVIEWABLE); if (element) preview(element);
+  }
+  function wirePreview() {
+    document.addEventListener("pointerover", (event) => {
+      if (event.pointerType !== "mouse") return;
+      pointer = { x: event.clientX, y: event.clientY };
+      const element = event.target.closest(PREVIEWABLE);
+      if (element) preview(element);
+      else if (previewed) { clearTimeout(clearTimer); clearTimer = setTimeout(clearPreview, 80); }  // the gap between two blocks
+    });
+    document.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") pointer = { x: event.clientX, y: event.clientY }; });
+    document.documentElement.addEventListener("pointerleave", clearPreview);
+    document.addEventListener("focusin", (event) => {
+      const element = event.target.closest(PREVIEWABLE);
+      if (element && event.target.matches(":focus-visible")) { pointer = null; preview(element); }
+    });
+    document.addEventListener("focusout", (event) => { if (!pointer && event.target.closest(PREVIEWABLE)) clearPreview(); });
+    window.addEventListener("scroll", () => { $("#hover-card").hidden = true; }, { passive: true });
+    document.addEventListener("click", clearPreview);
+  }
+
   let refetchTimer;
   function refetchSoon() { clearTimeout(refetchTimer); refetchTimer = setTimeout(refetch, 1500); }
 
@@ -311,7 +413,7 @@
     if (event.target.matches("[data-autosubmit]")) event.target.form.submit();
   });
   document.addEventListener("input", (event) => { if (event.target.matches("[data-filter]")) { saveFilters(); applyFilters(); } });
-  document.addEventListener("keydown", (event) => { if (event.key !== "Escape") return; if (armed) disarm(); else closeDetail(); });
+  document.addEventListener("keydown", (event) => { if (event.key !== "Escape") return; clearPreview(); if (armed) disarm(); else closeDetail(); });
   document.addEventListener("focusout", (event) => { if (armed && event.target === armed.button) disarm(); });
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -323,6 +425,7 @@
     showTheme();
     localTimes();
     restoreFilters();
+    if (view === "nodes") wirePreview();
     if ($("[data-app]")) { connect(); setInterval(refetch, REFRESH); }
   });
 })();
