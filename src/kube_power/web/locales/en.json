@@ -91,7 +91,7 @@
   "table.jobs": "Jobs",
   "table.actions": "Actions",
   "table.none": "No application.",
-  "nodes.hint": "Memory really used on each node, by app. The dashed line marks what is reserved. Click a block to open its app.",
+  "nodes.hint": "Memory really used on each node, by app. The dashed line marks what is reserved. Point at an app to see what turning it off or on changes; click it to open it.",
   "nodes.unreachable": "Unreachable: {error}",
   "nodes.loaded": "loaded",
   "nodes.free": "{mem} free",
@@ -194,5 +194,14 @@
   "nodes.takes_used": "Was using {mem}",
   "nodes.takes_peak": "7-day peak: {mem}",
   "nodes.takes_reserved": "Reserved {mem}",
-  "nodes.of_reserved": "{used} reserved of {total}"
+  "nodes.of_reserved": "{used} reserved of {total}",
+  "nodes.preview_free": "{mem} free without {app}",
+  "nodes.preview_unreserved": "{mem} not reserved without {app}",
+  "nodes.preview_fits": "{app} should fit here",
+  "nodes.preview_tight": "{app} fits, but memory runs short",
+  "nodes.preview_lacks": "{missing} missing for {app}",
+  "nodes.preview_closed": "Takes no new pod",
+  "nodes.preview_here": "On {node}",
+  "nodes.preview_total": "On all nodes",
+  "nodes.preview_app_reserved": "Reserved"
 }

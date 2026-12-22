@@ -10,7 +10,7 @@ dates in UTC (`2026-12-21T10:00:00Z`).
 | --- | --- |
 | `GET /api/apps?cluster=…` | The apps of the clusters you see (`cluster` optional), see [below](#apps) |
 | `GET /api/clusters` | Each cluster you see: `name`, `reachable`, `error`, allocatable and requested CPU and memory of its nodes (`cpuAlloc`, `memAlloc`, `cpuReq`, `memReq`), and what its apps that are off free (`freedCpu`, `freedMem`) |
-| `GET /api/clusters/{cluster}/nodes` | Its nodes: `name`, `pool`, `cpuAlloc`, `memAlloc`, `cpuReq`, `memReq`, the memory requests per app (`blocks`); what is really used, `null` when not measured: `cpuUsed`, `memUsed`, and per app `usedBlocks`; the whole memory `memCapacity`; `loaded` (more than 80 % of the CPU or memory used, or requested when not measured) |
+| `GET /api/clusters/{cluster}/nodes` | Its nodes: `name`, `pool`, `cpuAlloc`, `memAlloc`, `cpuReq`, `memReq`, the memory requests per app (`blocks`); what is really used, `null` when not measured: `cpuUsed`, `memUsed`, and per app `usedBlocks`; the whole memory `memCapacity`; `loaded` (more than 80 % of the CPU or memory used, or requested when not measured); `schedulable` (`false`: cordoned, or a taint keeps new pods away) |
 | `GET /api/clusters/{cluster}/apps/{app}/plan` | What a click does (stop for an app that runs, start for an app that is off): `steps` (`action`, `target`, `value`), `freedCpu`, `freedMem` and the `blockers` that refuse it now |
 | `POST /api/clusters/{cluster}/apps/{app}/stop` | Turn the app off: `202 {"state": "stopping"}`; the progress comes through the events |
 | `POST /api/clusters/{cluster}/apps/{app}/start` | Turn it back on: `202 {"state": "starting"}` |

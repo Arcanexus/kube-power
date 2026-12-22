@@ -308,7 +308,7 @@ td.actions .retry span { display: none; }
 .node.loaded .bar { padding: 0; border: 2px solid var(--kp-warn); }
 .block { container-type: inline-size; flex: none; display: block; min-width: 1px; min-height: 0; height: 100%; margin-right: 2px; padding: 0; overflow: hidden; border: 1px solid var(--kp-ok-line); border-radius: 6px; background: var(--kp-ok-soft); color: var(--kp-text); font-size: .8rem; }
 .block-in { display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 7px; }
-.block-in > span { overflow: hidden; text-overflow: ellipsis; }
+.block-in > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .block .icon { width: 1rem; height: 1rem; color: var(--kp-ok); }
 @container (max-width: 150px) { .block.other .block-in { display: none; } }
 @container (max-width: 72px) { .block-in { justify-content: center; padding: 0; } .block-in > span { display: none; } }
@@ -329,6 +329,23 @@ td.actions .retry span { display: none; }
 .block.other .block-in { z-index: 1; height: 20px; border-radius: 4px; background: var(--kp-surface); color: var(--kp-muted); }
 .reserved-mark { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px dashed var(--kp-text); pointer-events: none; }
 .node-figures strong { color: var(--kp-text); font-weight: 600; }
+
+/* Pointing at an app: its blocks stand out, the free memory of each node says what changes */
+.block { transition: opacity .15s; }
+.previewing .block:not(.hot) { opacity: .35; }
+button.block:hover { filter: none; }
+.block.hot { outline: 2px solid var(--kp-text); outline-offset: -2px; }
+.node-free { position: relative; white-space: nowrap; }
+.node-free[data-preview]::after { content: attr(data-preview); position: absolute; top: 0; right: 0; padding-left: .75rem; background: var(--kp-bg); font-weight: 600; }
+.node-free[data-tone="ok"] { color: var(--kp-ok); }
+.node-free[data-tone="warn"] { color: var(--kp-warn); }
+@media (max-width: 960px) { .node:has([data-preview]) :is(.node-cpu, .badge) { visibility: hidden; } }
+.ghost-here { position: absolute; top: 1px; bottom: 1px; min-width: 6px; border: 2px dashed var(--kp-ok); border-radius: 6px; background: var(--kp-ok-soft); pointer-events: none; }
+.ghost-here[data-tone="warn"] { border-color: var(--kp-warn); background: var(--kp-warn-soft); }
+.hover-card { position: fixed; z-index: 20; display: grid; grid-template-columns: auto auto; gap: 2px 1rem; max-width: min(22rem, calc(100vw - 16px)); padding: .5rem .75rem; border-radius: var(--kp-radius); background: var(--kp-tooltip-bg); color: var(--kp-tooltip-text); font-size: .85rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+.hover-card[hidden] { display: none; }
+.hover-card strong { grid-column: 1 / -1; }
+.hover-card span:nth-child(odd) { text-align: right; font-weight: 600; }
 
 /* The apps that are off, and the room each takes back at the scale of the largest node. One that starts stays there
    until it is on: its switch was just used. */

@@ -288,6 +288,7 @@ class NodeUsage:
     mem_used: int | None = None
     # (app name, memory used on this node), biggest first; None without a measure of the pods
     used_blocks: list[tuple[str, int]] | None = None
+    schedulable: bool = True  # Kubernetes may place the pods of an app there
 
     @property
     def measured(self) -> bool:
@@ -329,9 +330,17 @@ class NodeUsage:
             "cpuUsed": self.cpu_used,
             "memUsed": self.mem_used,
             "loaded": self.loaded,
+            "schedulable": self.schedulable,
             "blocks": [{"app": a, "mem": m} for a, m in self.blocks],
             "usedBlocks": None if self.used_blocks is None else [{"app": a, "mem": m} for a, m in self.used_blocks],
         }
+
+
+def _schedulable(node: dict) -> bool:
+    """Not cordoned, not kept for other pods by a taint (a node that is not ready has one too)."""
+    spec = node.get("spec") or {}
+    taints = spec.get("taints") or []
+    return not spec.get("unschedulable") and not any(t.get("effect") in ("NoSchedule", "NoExecute") for t in taints)
 
 
 def _biggest_first(by_app: dict[str, int]) -> list[tuple[str, int]]:
@@ -365,6 +374,7 @@ def node_usage(
             mem_capacity=capacity,
             cpu_used=cpu_used,
             mem_used=mem_used,
+            schedulable=_schedulable(node),
         )
     by_app: dict[str, dict[str, int]] = {name: {} for name in usage}
     used_by_app: dict[str, dict[str, int]] = {name: {} for name in usage}

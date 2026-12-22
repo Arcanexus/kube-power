@@ -17,7 +17,7 @@
   var captions = {
     "cards": "Cards, the default view: the apps grouped by category, namespace or cluster, each with its switch, its reserved memory and CPU, its pods and its links to Argo CD and to the app; search as you type, filter by state. An app that is off has a red border and says what it frees.",
     "table": "Table: one row per app, sorted by reserved memory, every column sortable, a search as you type, filters by state, namespace and kind. On phones it becomes a list.",
-    "nodes": "Nodes: one bar per node split into the memory each app really uses, a line for what is reserved, busy nodes marked, so you see which app to turn off to make room, and under them the apps that are off.",
+    "nodes": "Nodes: one bar per node split into the memory each app really uses, a line for what is reserved, busy nodes marked, so you see which app to turn off to make room, and under them the apps that are off. Point at an app to see what each node gains without it, or where it would fit.",
     "detail": "App details: state, links, requests, limits, current use (RSS memory) and 7-day peak, what goes to 0, its pods and its last actions.",
     "confirm": "The stop is confirmed on the switch itself: a first click asks, a second one turns the app off. No window opens.",
     "dark": "A dark theme, chosen by your system or by you."

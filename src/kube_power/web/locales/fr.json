@@ -91,7 +91,7 @@
   "table.jobs": "Jobs",
   "table.actions": "Actions",
   "table.none": "Aucune application.",
-  "nodes.hint": "Mémoire réellement utilisée sur chaque nœud, par application. Le trait pointillé marque ce qui est réservé. Cliquer un bloc ouvre l'application.",
+  "nodes.hint": "Mémoire réellement utilisée sur chaque nœud, par application. Le trait pointillé marque ce qui est réservé. Survoler une application montre ce que son arrêt ou son démarrage change ; la cliquer l'ouvre.",
   "nodes.unreachable": "Injoignable : {error}",
   "nodes.loaded": "chargé",
   "nodes.free": "{mem} libres",
@@ -194,5 +194,14 @@
   "nodes.takes_used": "Utilisait {mem}",
   "nodes.takes_peak": "Pic sur 7 j : {mem}",
   "nodes.takes_reserved": "Réservait {mem}",
-  "nodes.of_reserved": "{used} réservés sur {total}"
+  "nodes.of_reserved": "{used} réservés sur {total}",
+  "nodes.preview_free": "{mem} libres sans {app}",
+  "nodes.preview_unreserved": "{mem} non réservés sans {app}",
+  "nodes.preview_fits": "{app} devrait tenir ici",
+  "nodes.preview_tight": "{app} tient, mais mémoire trop juste",
+  "nodes.preview_lacks": "Il manque {missing} pour {app}",
+  "nodes.preview_closed": "N'accepte pas de nouveaux pods",
+  "nodes.preview_here": "Sur {node}",
+  "nodes.preview_total": "Sur tous les nœuds",
+  "nodes.preview_app_reserved": "Réservé"
 }
