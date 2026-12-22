@@ -93,7 +93,7 @@
   "table.none": "Aucune application.",
   "nodes.hint": "Mémoire réellement utilisée sur chaque nœud, par application. Le trait pointillé marque ce qui est réservé. Survoler une application montre ce que son arrêt ou son démarrage change ; la cliquer l'ouvre.",
   "nodes.unreachable": "Injoignable : {error}",
-  "nodes.loaded": "chargé",
+  "nodes.cpu_loaded": "surcharge CPU",
   "nodes.free": "{mem} libres",
   "nodes.bar": "Mémoire utilisée sur {node} : {percent} %",
   "nodes.block": "{app} : {state}, {mem}",
@@ -217,5 +217,8 @@
   "nodes.card_none": "aucune",
   "nodes.card_nodes": "Nœuds exigés",
   "nodes.card_apart": "Pods séparés par",
-  "nodes.card_together": "Pods regroupés par"
+  "nodes.card_together": "Pods regroupés par",
+  "nodes.mem_loaded": "surcharge mémoire",
+  "nodes.cpu_used": "CPU utilisé : {used} sur {total}",
+  "nodes.cpu_reserved": "CPU réservé : {used} sur {total}"
 }

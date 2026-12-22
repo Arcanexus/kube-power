@@ -296,7 +296,7 @@ def demo_app(auth: bool = False):
         ("grafana", "grafana-1"): 210 * 2**20,
         ("ingress-nginx", "ingress-1"): 190 * 2**20,
     }
-    store.node_metrics = {"k3s-1": (1.3, 4400 * 2**20), "k3s-2": (2.1, 6900 * 2**20)}
+    store.node_metrics = {"k3s-1": (1.3, 4400 * 2**20), "k3s-2": (3.4, 6900 * 2**20)}
     lab = cache.stores["lab"]
     lab.usage = {("gitea", "gitea-1"): (0.05, 330 * 2**20), ("renovate", "renovate-1"): (0.3, 480 * 2**20)}
     lab.node_metrics = {"lab-1": (0.6, 1900 * 2**20)}

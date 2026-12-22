@@ -214,6 +214,7 @@ def test_node_usage_is_what_is_really_used():
     assert n1.mem_capacity == 8 * 2**30 and n1.used_ratio == pytest.approx(5000 / 2**33)
     assert n1.mem_ratio > 0.8 and not n1.loaded  # much reserved, little used
     assert usage({"n1": (0.5, 7 * 2**30)}, memory).loaded and usage({"n1": (3.5, 5000)}, memory).loaded
+    assert usage({"n1": (3.5, 5000)}, memory).cpu_loaded and not usage({"n1": (3.5, 5000)}, memory).mem_loaded
     assert usage({"n1": (0.5, 900)}, memory).mem_used == 1000  # never less than its apps
     for missing in (usage({}, memory), usage({"n1": (0.5, 5000)}, {})):
         assert not missing.measured
