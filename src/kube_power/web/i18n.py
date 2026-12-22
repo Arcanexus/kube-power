@@ -17,7 +17,18 @@ LOCALES: dict[str, dict[str, str]] = {
     f.stem: json.loads(f.read_text(encoding="utf-8")) for f in sorted((Path(__file__).parent / "locales").glob("*.json"))
 }
 # The texts kube-power.js needs.
-SCRIPT_PREFIXES = ("js.", "state.", "switch.", "unit.", "format.", "app.by", "app.frees", "filter.freed", "nodes.block")
+SCRIPT_PREFIXES = (
+    "js.",
+    "state.",
+    "switch.",
+    "unit.",
+    "format.",
+    "app.by",
+    "app.frees",
+    "filter.freed",
+    "nodes.block",
+    "nodes.takes",
+)
 
 current: ContextVar[str] = ContextVar("lang", default=DEFAULT)
 

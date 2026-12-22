@@ -11,6 +11,10 @@ and the chart).
 
 ### Added
 
+- Nodes view: the bars show the memory really used on each node, by app, then by the system and the other pods, with a line
+  for what is reserved; "loaded" follows the real use. Without a measure, the reserved memory as before, and it is said.
+- What an app really used is saved when it is turned off: the Nodes view shows it as the memory the app takes back (else
+  its 7-day peak, else its requests).
 - The version at the bottom of every page, and an About page with the official links, the license, the components and
   what the instance runs.
 - UI in English and in French: the browser's language, or the one chosen in the user menu; numbers, units and dates

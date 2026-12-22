@@ -117,6 +117,9 @@ class Source:
     def metrics(self, namespaces):
         return {}
 
+    def node_metrics(self):
+        return {}
+
     def prometheus(self):
         return None
 
@@ -202,7 +205,7 @@ def sources() -> dict[str, Source]:
     )
     for a in k3s.objects["Application"]:
         if a["metadata"]["name"] == "jellyfin":
-            a["metadata"]["annotations"][ann.REQUESTS] = requests_annotation(1.0, 4 * GI)
+            a["metadata"]["annotations"][ann.REQUESTS] = requests_annotation(1.0, 4 * GI, 1430 * 2**20)
         if a["metadata"]["name"] == "paperless":
             a["metadata"]["annotations"][ann.REQUESTS] = requests_annotation(0.75, 2 * GI)
     lab = Source(
@@ -222,7 +225,7 @@ def sources() -> dict[str, Source]:
         ],
         [node("lab-1", "2", "4Gi")],
     )
-    lab.objects["Application"][1]["metadata"]["annotations"][ann.REQUESTS] = requests_annotation(0.5, 1536 * 2**20)
+    lab.objects["Application"][1]["metadata"]["annotations"][ann.REQUESTS] = requests_annotation(0.5, 1536 * 2**20, 1100 * 2**20)
     return {"k3s": k3s, "lab": lab}
 
 
@@ -267,15 +270,27 @@ def demo_app(auth: bool = False):
     for name in data:
         cache.resync(name)
         cache.stores[name].nodes = data[name].nodes()  # read by the refresh loop in the real app
-    # Read from metrics-server (CPU) and Prometheus (RSS memory, 7-day peaks) by the loops of the real app
+    # Read from metrics-server (CPU, nodes) and Prometheus (RSS memory, 7-day peaks) by the loops of the real app
     store = cache.stores["k3s"]
     store.usage = {("immich", "immich-server-1"): (0.18, 0), ("immich", "immich-postgres-0"): (0.04, 0)}
     store.rss = {
         ("immich", "immich-server-1"): 780 * 2**20,
-        ("immich", "immich-server-2"): 640 * 2**20,
-        ("immich", "immich-postgres-0"): 210 * 2**20,
+        ("immich", "immich-server-2"): 1240 * 2**20,
+        ("immich", "immich-postgres-0"): 410 * 2**20,
+        ("nextcloud", "nextcloud-1"): 890 * 2**20,
+        ("nextcloud", "nextcloud-db-0"): 320 * 2**20,
+        ("awx", "awx-operator-1"): 180 * 2**20,
+        ("awx", "awx-postgres-0"): 260 * 2**20,
+        ("n8n", "n8n-1"): 540 * 2**20,
+        ("argocd", "argocd-server-1"): 610 * 2**20,
+        ("grafana", "grafana-1"): 210 * 2**20,
+        ("ingress-nginx", "ingress-1"): 190 * 2**20,
     }
-    store.peaks = {"immich": (2.4, 3 * GI)}
+    store.node_metrics = {"k3s-1": (1.3, 4400 * 2**20), "k3s-2": (2.1, 6900 * 2**20)}
+    lab = cache.stores["lab"]
+    lab.usage = {("gitea", "gitea-1"): (0.05, 330 * 2**20), ("renovate", "renovate-1"): (0.3, 480 * 2**20)}
+    lab.node_metrics = {"lab-1": (0.6, 1900 * 2**20)}
+    store.peaks = {"immich": (2.4, 3 * GI), "paperless": (0.9, 1250 * 2**20)}
     cache.running[("k3s", "n8n")] = AppState.STOPPING  # an action that runs, not an interrupted one
     cache.rebuild("k3s")
     return create_app(settings, cache, history=History(), background=False)

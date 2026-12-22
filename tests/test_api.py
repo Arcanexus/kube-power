@@ -257,7 +257,7 @@ def test_double_stop_409():
         (run,) = HoldExecutor.runs
         assert run[:5] == ("k3s", "immich", run[2], "anonymous", 300)
         assert run[2][0] == "annotate_app" and run[2][-1] == "wait_gone"
-        assert run[5] == (0.0, 0)  # requests of its pods (none declared by the fake)
+        assert run[5] == (0.0, 0, None)  # requests of its pods (none declared by the fake)
         c.portal.call(HoldExecutor.gate.set)
         for _ in range(50):
             if ("k3s", "immich") not in cache.running:
@@ -339,7 +339,7 @@ def test_plan_clusters_and_nodes():
             "freedMem",
         }
         (node,) = c.get("/api/clusters/k3s/nodes").json()
-        assert node["name"] == "node-1"
+        assert node["name"] == "node-1" and node["memUsed"] is None and node["usedBlocks"] is None
 
 
 def test_history_filtered():

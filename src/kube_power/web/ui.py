@@ -75,6 +75,16 @@ def _apps(request: Request, clusters: list[str]) -> list[dict]:
     return [api._app_dict(request, a) for a in sorted(cache.apps(clusters), key=lambda a: (a.cluster, a.name))]
 
 
+def _add_takes(app: dict) -> None:
+    """What an app that is off takes back once on, the most real figure known: used before the stop, 7-day peak,
+    else reserved. The same choice as takes() in kube-power.js."""
+    r = app["resources"]
+    for field, key in (("memUsedBefore", "used"), ("memPeak7d", "peak"), ("memRequest", "reserved")):
+        if r[field] or key == "reserved":
+            r["takes"], r["takes_key"] = r[field], f"nodes.takes_{key}"
+            return
+
+
 def _page(request: Request, template: str, view: str, cluster: str | None, **context) -> HTMLResponse:
     cache = api._cache(request)
     context.update(
@@ -130,6 +140,8 @@ def mount(app: FastAPI) -> None:
         cache = api._cache(request)
         names = _clusters(request, cluster)
         listed = _apps(request, names)
+        for app_ in listed:
+            _add_takes(app_)
         shown = []
         for name in names:
             reachable, error = cache.reachable(name)
@@ -140,9 +152,10 @@ def mount(app: FastAPI) -> None:
                     "reachable": reachable,
                     "error": error,
                     "nodes": nodes_,
+                    "measured": all(n.measured for n in nodes_),
                     "apps": apps,
                     "by_name": {a["name"]: a for a in apps},
-                    "largest": max((n.mem_alloc for n in nodes_), default=0),
+                    "largest": max((n.mem_capacity for n in nodes_), default=0),
                 }
             )
         return _page(request, "nodes.html", "nodes", cluster, clusters=shown, listed=listed)
