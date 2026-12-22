@@ -16,7 +16,7 @@
   <tbody>
   {% for e in entries %}
     <tr><td><time datetime="{{ e.at }}">{{ e.at | when }}</time></td><td>{{ e.cluster }}</td><td>{{ e.app }}</td><td>{{ t("action.%s" % e.action) }}</td><td>{{ e.user }}</td>
-      <td><span class="state state-{{ e.result }}">{{ icon(STATE_ICONS.get(e.result, "info"), "state-icon") }}<span class="state-word">{{ state_word(e.result) }}</span></span></td>
+      <td><span class="state state-{{ e.result }}">{{ icon(STATE_ICONS.get(e.result, "info"), "state-icon") }}<span class="state-word">{{ state_word(e.result) }}</span></span>{% if e.reason %} <small>{{ t("history.reason", reason=e.reason) }}</small>{% endif %}</td>
       <td class="num">{{ e.duration_s | round | int }} s</td></tr>
   {% endfor %}
   </tbody>

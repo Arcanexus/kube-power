@@ -29,6 +29,7 @@
     </nav>
     <div class="topbar-end">
       <span class="live" data-live title="{{ t("page.live_hint") }}"><span class="live-dot" aria-hidden="true"></span><span data-live-text>{{ t("js.live") }}</span></span>
+      <a class="icon-link" href="schedules{{ query }}" aria-label="{{ t("page.schedules") }}" title="{{ t("page.schedules") }}" {% if view == "schedules" %}aria-current="page"{% endif %}>{{ icon("schedule") }}</a>
       <a class="icon-link" href="history{{ query }}" aria-label="{{ t("page.history") }}" title="{{ t("page.history") }}" {% if view == "history" %}aria-current="page"{% endif %}>{{ icon("history") }}</a>
       <details class="user-menu">
         {% set user = current_user() %}

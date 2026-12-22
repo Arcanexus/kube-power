@@ -34,6 +34,7 @@ PAGES: list[tuple[str, list[tuple[str, str]]]] = [
     ("Configure", [
         ("clusters.md", "Clusters"),
         ("recipes.md", "Stop-and-start"),
+        ("schedules.md", "Schedules"),
         ("authentication.md", "Authentication"),
         ("rbac.md", "RBAC"),
         ("security.md", "Security"),

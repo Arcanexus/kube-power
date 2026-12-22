@@ -28,8 +28,9 @@ class Entry:
     app: str
     action: Literal["stop", "start"]
     user: str
-    result: str  # the final state: off, on, error
+    result: str  # the final state: off, on, error; skipped: a schedule rule that gave up
     duration_s: float
+    reason: str = ""  # why it was skipped
 
     def as_dict(self) -> dict:
         return {re.sub(r"_(\w)", lambda m: m[1].upper(), k): v for k, v in asdict(self).items()}

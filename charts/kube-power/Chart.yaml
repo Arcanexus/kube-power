@@ -1,6 +1,6 @@
 apiVersion: v2
 name: kube-power
-description: Turn Argo CD applications off and on, by hand, to free CPU and memory on Kubernetes clusters, without deleting data
+description: Turn Argo CD applications off and on, by hand or on a schedule, to free CPU and memory on Kubernetes clusters, without deleting data
 type: application
 version: 1.0.0
 appVersion: "1.0.0"

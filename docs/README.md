@@ -1,6 +1,6 @@
 # kube-power documentation
 
-kube-power turns Argo CD applications off and on, by hand, to free CPU and memory on Kubernetes clusters,
+kube-power turns Argo CD applications off and on, by hand or on a schedule, to free CPU and memory on Kubernetes clusters,
 without ever deleting data. Stopping an app pauses its Argo CD auto-sync and scales its workloads to 0,
 saving their replicas on them; starting puts everything back and turns auto-sync on again.
 
@@ -16,6 +16,7 @@ saving their replicas on them; starting puts everything back and turns auto-sync
 
 - [Clusters](clusters.md): the cluster kube-power runs in and remote ones, where the Applications live
 - [Stop and start](recipes.md): what each kind of app goes through, operator recipes, app of apps
+- [Schedules](schedules.md): turn apps off and on at given times
 - [Authentication](authentication.md) and [roles](rbac.md)
 - [Security](security.md): what kube-power can and cannot do
 - [Metrics](metrics.md)

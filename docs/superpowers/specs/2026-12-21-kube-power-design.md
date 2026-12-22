@@ -22,7 +22,7 @@ and is fully independent of kube-tower.
 
 - No automatic wake-up when someone opens the URL of an app that is off: an app that is off answers
   with an ingress error, as expected.
-- No automatic stop on inactivity, no schedules.
+- No automatic stop on inactivity, no schedules (schedules came later: `2026-12-22-schedules-design.md`).
 - No change to git.
 - Later: multi-select, profiles (named groups of apps), per-node simulation before stopping, advice,
   dependencies between apps, forgotten apps, a dashboard widget, notifications.

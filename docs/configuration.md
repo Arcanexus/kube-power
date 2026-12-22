@@ -18,6 +18,9 @@ timeouts:
   stop: 5m                     # until the last pod of the app is gone, then the app is in error
   start: 10m                   # until Healthy (and Synced if it was at stop), then the app is in error
 historySize: 100               # actions kept in the kube-power-history ConfigMap
+schedules:                     # stops and starts at given times, see the Schedules page
+  timezone: Europe/Paris
+  rules: []                    # name, action (stop, start), cron, timezone, apps, categories, clusters, force, paused
 clusters:
   inCluster: true              # the cluster kube-power runs in
   inClusterName: in-cluster
@@ -87,6 +90,17 @@ operators:
     operatorSelector: control-plane=controller-manager   # label selector of the operator workload
     blockIfPods: ansible-awx-job-id   # stop refused while a pod carries this label (a running job)
 ```
+
+## Schedules
+
+```yaml
+schedules:
+  rules:
+    - {name: media-night, action: stop, cron: "0 23 * * MON-FRI", categories: [media]}
+    - {name: media-morning, action: start, cron: "0 7 * * MON-FRI", categories: [media]}
+```
+
+Every key, the crontab format and what a rule does: [schedules](schedules.md).
 
 ## A typical list of protected apps
 

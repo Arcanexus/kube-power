@@ -124,5 +124,5 @@ def test_read_error_other_than_404():
 def test_entry_dict():
     assert _entry(1).as_dict() == {
         "at": "2026-12-21T16:01:00Z", "cluster": "k3s", "app": "immich", "action": "stop", "user": "alex",
-        "result": "off", "durationS": 12.5,
+        "result": "off", "durationS": 12.5, "reason": "",
     }  # fmt: skip

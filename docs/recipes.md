@@ -99,6 +99,6 @@ Requests are what frees room for the scheduler. An app that is off keeps the req
 Each stop and start:
 
 - adds an entry to the `kube-power-history` ConfigMap in kube-power's namespace (the last
-  `historySize` actions, 100 by default, newest first): when, cluster, app, action, user, result, duration;
+  `historySize` actions, 100 by default, newest first): when, cluster, app, action, user (`schedule:<rule>` for a [schedule rule](schedules.md)), result, duration;
 - creates a Kubernetes Event on the Application (`Stopped`, `Started`, `StopFailed`, `StartFailed`);
 - logs one JSON line with `"event": "power"`, `action`, `cluster`, `app`, `user`, `result` and `durationS`.

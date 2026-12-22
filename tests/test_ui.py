@@ -1,11 +1,18 @@
 import json
 import re
+from datetime import UTC, datetime
 from html.parser import HTMLParser
+
+import pytest
+from cronsim import CronSim
 
 from kube_power import __version__
 from kube_power import annotations as ann
+from kube_power.config import ScheduleRule, SchedulesSettings
+from kube_power.history import Entry
 from kube_power.resources import requests_annotation
 from kube_power.web import i18n
+from kube_power.web.cron_text import describe
 from test_api import BOB, FakeHistory, _app, _bob, _client, _settings, _sources
 
 OFF = {ann.STATE: "off", ann.BY: "alex", ann.REQUESTS: requests_annotation(0.5, 2 * 1024**3)}
@@ -416,3 +423,97 @@ def test_static_and_formats():
         assert c.get("/static/kube-power.js").status_code == 200
     assert i18n.mem(None) == "–" and i18n.cpu(None) == "–" and i18n.cpu(2.0) == "2 CPU"
     assert i18n.when("oops") == "oops"
+
+
+NIGHT = ScheduleRule(name="night", action="stop", cron="0 23 * * MON-FRI", apps=["*"])
+LAB = ScheduleRule(name="lab-morning", action="start", cron="*/5 7 * * *", clusters=["lab"], force=True, timezone="UTC")
+PAUSED = ScheduleRule(name="first", action="stop", cron="0 20 * * FRI#1", categories=["none"], paused=True)
+
+
+def _scheduled(*rules, **kw):
+    settings = _settings(**kw)
+    settings.schedules = SchedulesSettings(rules=list(rules))
+    return settings
+
+
+def test_schedules_page():
+    c, _ = _client(_scheduled(NIGHT, LAB, PAUSED))
+    with c:
+        page = c.get("/schedules").text
+        assert "Du lundi au vendredi à 23:00" in page and "Le premier vendredi du mois à 20:00" in page
+        assert "Europe/Paris" in page and "*/5 7 * * *" in page and "même celles éteintes à la main" in page
+        assert "en pause" in page and "aucune application pour l" in page
+        assert "argocd <small>" not in page and "immich <small>k3s</small>" in page  # protected: never stopped
+        assert page.count("<time datetime=") == 6  # 3 for each rule that is not paused
+        k3s = c.get("/schedules?cluster=k3s").text
+        assert 'data-rule="night"' in k3s and 'data-rule="lab-morning"' not in k3s and "web <small>" not in k3s
+        assert 'href="schedules?cluster=k3s"' in k3s
+        detail = c.get("/apps/k3s/immich").text
+        assert "Prochaines actions planifiées" in detail and "extinction par la règle night" in detail
+        assert "planifiées" not in c.get("/apps/k3s/argocd").text
+
+
+@pytest.mark.parametrize(("by", "shown"), [("alex", False), ("schedule:night", True)])
+def test_detail_only_announces_a_start_that_will_happen(by, shown):
+    sources = _sources()
+    sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations={ann.STATE: "off", ann.BY: by})
+    c, _ = _client(_scheduled(ScheduleRule(name="morning", action="start", cron="0 7 * * *", apps=["immich"])), sources)
+    with c:
+        assert ("démarrage par la règle morning" in c.get("/apps/k3s/immich").text) is shown
+
+
+def test_schedules_page_without_rule():
+    c, _ = _client(_settings())
+    with c:
+        assert "Aucune règle de planification" in c.get("/schedules").text
+
+
+def test_schedules_api_and_hidden_clusters(secret_dir, monkeypatch):
+    c, _ = _client(_scheduled(NIGHT, LAB))
+    with c:
+        night, lab = c.get("/api/schedules").json()
+        assert night["name"] == "night" and night["timezone"] == "Europe/Paris" and len(night["next"]) == 3
+        assert {"cluster": "k3s", "name": "immich"} in night["apps"]
+        assert lab["apps"] == [{"cluster": "lab", "name": "web"}] and lab["force"] and not lab["paused"]
+    settings = _bob(secret_dir, monkeypatch)
+    settings.schedules = SchedulesSettings(rules=[NIGHT, LAB, PAUSED])
+    c, _ = _client(settings)
+    with c:
+        rules = c.get("/api/schedules", auth=BOB).json()
+        assert [r["name"] for r in rules] == ["night", "lab-morning"]  # not the one on nothing they see
+        assert all(r["apps"] == [{"cluster": "lab", "name": "web"}] for r in rules)
+
+
+def test_a_skipped_action_says_why():
+    history = FakeHistory()
+    history.entries.append(Entry("2026-12-21T23:30:00Z", "k3s", "n8n", "stop", "schedule:night", "skipped", 0.0, "1 job running"))
+    c, _ = _client(_settings(), history=history)
+    with c:
+        page = c.get("/history").text
+        assert "abandonnée" in page and "Raison : 1 job running" in page and "schedule:night" in page
+
+
+@pytest.mark.parametrize(
+    ("cron", "text"),
+    [
+        ("30 7,19 * * *", "Every day at 07:30 and 19:30"),
+        ("0 8 * * 1,3,FRI", "Every Monday, Wednesday and Friday at 08:00"),
+        ("0 8 * * 7", "Every Sunday at 08:00"),
+        ("0 8 * * 5L", "The last Friday of the month at 08:00"),
+        ("0 8 L * *", "The last day of the month at 08:00"),
+        ("0 8 1,15 * *", "Day 1 and 15 of the month at 08:00"),
+        ("*/5 8 * * *", ""),
+        ("0 8 1 * MON", ""),
+        ("0 8 1-5 * *", ""),
+        ("0 8 * 6 *", ""),
+        ("0 8 * * MON/2", ""),
+        ("0 8 * * 1-5/2", ""),
+    ],
+)
+def test_cron_in_words(cron, text):
+    token = i18n.current.set("en")
+    try:
+        assert describe(cron) == text
+        next(CronSim(cron, datetime.now(UTC)))
+    finally:
+        i18n.current.reset(token)

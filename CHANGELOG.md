@@ -11,6 +11,9 @@ and the chart).
 
 ### Added
 
+- Schedules: rules in the configuration (`config.schedules`) turn apps off and on at given times, with a crontab format extended with
+  `FRI#1`, `5L`, `L` and time zones. A start only turns on what a rule turned off, unless `force`; a refused stop is tried again for
+  30 minutes; a restart catches up the last 10 minutes. New Schedules page, next actions in the detail panel, `GET /api/schedules`.
 - Nodes view: a gauge of the CPU used opens the row of each node. "Loaded" becomes "CPU overload", for the CPU only, and
   "memory overload" says the other case.
 - Nodes view: where an app that is off should fit follows its pods one by one (replicas saved at the stop), `nodeSelector`,

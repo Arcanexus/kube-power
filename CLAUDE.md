@@ -1,6 +1,6 @@
 # kube-power: working rules
 
-kube-power turns Argo CD applications off and on by hand to free cluster resources. Design:
+kube-power turns Argo CD applications off and on, by hand or on a schedule, to free cluster resources. Design:
 `docs/superpowers/specs/2026-12-21-kube-power-design.md`; plan: `docs/superpowers/plans/2026-12-21-kube-power-v1.md`.
 
 ## Never

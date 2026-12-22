@@ -2,7 +2,7 @@
 
 Every handler only shows and acts on the clusters the user sees (User.sees): an invisible cluster answers 403
 and never appears in a list or in the event stream. Stop and start answer 202 at once; the action runs in the
-background in this process (StateCache.running), its progress comes back through the watches and the events.
+background in this process (actions.py), its progress comes back through the watches and the events.
 """
 
 from __future__ import annotations
@@ -11,15 +11,17 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from kube_power import annotations as ann
-from kube_power.classify import Step, blockers, start_plan, stop_plan
-from kube_power.config import OperatorRecipe
-from kube_power.metrics import ACTIONS
+from kube_power.actions import BUSY
+from kube_power.classify import Step
+from kube_power.config import ScheduleRule
 from kube_power.model import App, AppState
+from kube_power.schedule import USER, acts_on, stamp, upcoming
 from kube_power.state import EventHub, StateCache
 from kube_power.web import login
 
@@ -138,44 +140,11 @@ async def nodes(request: Request, cluster: str) -> list[dict]:
     return [n.as_dict() for n in _cache(request).node_usage(cluster)]
 
 
-async def _job_pods(request: Request, app: App, recipe: OperatorRecipe | None) -> list[dict]:
-    """The pods of the recipe's running jobs, read live: the cached pods are up to 30 s old, and a job started
-    since must still refuse the stop. Raises when the cluster cannot tell."""
-    if recipe is None or not recipe.block_if_pods:
-        return []
-    ops = _cache(request).ops(app.cluster)
-    pods: list[dict] = []
-    for namespace in recipe.namespaces:
-        pods += await asyncio.to_thread(ops.list_pods, namespace, recipe.block_if_pods)
-    return pods
-
-
-async def _plan(request: Request, app: App, action: str) -> tuple[list[Step], list[str]]:
-    """The steps of the action and why it is refused now (empty: allowed)."""
-    cache, settings = _cache(request), request.app.state.settings
-    # an app that is not on may always start (it may have become protected or unstoppable since its stop)
-    if not app.switchable and (action == "stop" or app.state == AppState.ON):
-        return [], [f"{app.name} has no switch ({app.kind.value}: {app.reason})"]
-    if (app.cluster, app.name) in cache.running:
-        return [], ["an action is already running"]
-    recipe = settings.operators.get(app.name)
-    if action != "stop":
-        if not cache.listed(app.cluster):
-            return [], ["the workloads of the cluster are not read yet: their saved values are unknown"]
-        return start_plan(app, recipe), []
-    try:
-        pods = await _job_pods(request, app, recipe)
-    except Exception as exc:  # noqa: BLE001 - never stop a platform that may be running a job
-        log.warning("%s/%s: cannot check the running jobs: %s", app.cluster, app.name, exc)
-        return stop_plan(app, recipe), [f"cannot check the running jobs: {exc}"]
-    return stop_plan(app, recipe), blockers(app, pods, recipe)
-
-
 @router.get("/api/clusters/{cluster}/apps/{name}/plan")
 async def plan(request: Request, cluster: str, name: str) -> dict:
     """What a click does: stop for an app that runs, start for an app that is off."""
     app = _app(request, cluster, name)
-    steps, blocked = await _plan(request, app, "start" if app.state == AppState.OFF else "stop")
+    steps, blocked = await request.app.state.actions.plan(app, "start" if app.state == AppState.OFF else "stop")
     resources = _cache(request).resources(cluster, name)
     return {
         "steps": [_step_dict(s) for s in steps],
@@ -185,49 +154,17 @@ async def plan(request: Request, cluster: str, name: str) -> dict:
     }
 
 
-async def _run(request: Request, app: App, action: str, steps: list[Step], user: str, timeout: int, freed) -> None:
-    cache = _cache(request)
-    key = (app.cluster, app.name)
-    try:
-        executor = request.app.state.executor(cache.ops(app.cluster))
-        result = await executor.run(app, steps, user, timeout, freed)
-        ACTIONS.labels(app.cluster, app.name, action, AppState(result).value).inc()
-    except Exception:
-        log.exception("%s/%s: the action failed", app.cluster, app.name)
-    finally:
-        # the Application as the action left it, so that the end of `running` never shows "interrupted"
-        try:
-            application = await asyncio.to_thread(cache.ops(app.cluster).get_application, app.name)
-            cache.apply(app.cluster, "Application", "MODIFIED", application)
-        except Exception as exc:  # noqa: BLE001 - the watch brings it anyway
-            log.debug("%s/%s: no fresh Application after the action: %s", app.cluster, app.name, exc)
-        cache.running.pop(key, None)
-        cache.rebuild(app.cluster)
-
-
 async def _act(request: Request, cluster: str, name: str, action: str) -> JSONResponse:
     app = _app(request, cluster, name)
-    steps, blocked = await _plan(request, app, action)
-    if blocked:
-        return JSONResponse({"error": "; ".join(blocked)}, 409)
-    cache, settings = _cache(request), request.app.state.settings
+    actions = request.app.state.actions
+    steps, blocked = await actions.plan(app, action)
     user = login.current_user()
     username = user.name if user else "anonymous"
-    stopping = action == "stop"
-    timeout = settings.timeouts.stop if stopping else settings.timeouts.start
-    freed = None
-    if stopping:
-        resources = cache.resources(cluster, name)
-        freed = (resources.cpu_request, resources.mem_request, resources.mem_used)
-    state = AppState.STOPPING if stopping else AppState.STARTING
-    cache.running[(cluster, name)] = state
-    cache.rebuild(cluster)
-    log.info("%s %s/%s", action, cluster, name, extra={"user": username, "event": "request"})
-    task = asyncio.create_task(_run(request, app, action, steps, username, timeout, freed))
-    tasks: set = request.app.state.tasks
-    tasks.add(task)
-    task.add_done_callback(tasks.discard)
-    return JSONResponse({"state": state.value}, 202)
+    if not blocked and not actions.launch(app, action, steps, username):
+        blocked = [BUSY]
+    if blocked:
+        return JSONResponse({"error": "; ".join(blocked)}, 409)
+    return JSONResponse({"state": (AppState.STOPPING if action == "stop" else AppState.STARTING).value}, 202)
 
 
 @router.post("/api/clusters/{cluster}/apps/{name}/stop")
@@ -238,6 +175,49 @@ async def stop(request: Request, cluster: str, name: str) -> JSONResponse:
 @router.post("/api/clusters/{cluster}/apps/{name}/start")
 async def start(request: Request, cluster: str, name: str) -> JSONResponse:
     return await _act(request, cluster, name, "start")
+
+
+def visible_rules(request: Request) -> list[tuple[ScheduleRule, list[App]]]:
+    """The schedule rules, in the order of the config, with the apps they act on. Someone limited to some clusters
+    only gets the rules that act on an app they see."""
+    cache = _cache(request)
+    shown = [a for a in cache.apps() if login.sees(a.cluster)]
+    everything = all(login.sees(c) for c in cache.clusters())
+    found = []
+    for rule in request.app.state.settings.schedules.rules:
+        apps = sorted((a for a in shown if acts_on(rule, a)), key=lambda a: (a.cluster, a.name))
+        if apps or everything:
+            found.append((rule, apps))
+    return found
+
+
+def planned(request: Request, app: App) -> list[tuple[str, ScheduleRule]]:
+    """The next time of each rule that acts on an app, the soonest first. Not the starts that will leave it off,
+    because someone turned it off by hand."""
+    schedules, now = request.app.state.settings.schedules, datetime.now(UTC)
+    rules = [r for r in schedules.rules if not r.paused and acts_on(r, app)]
+    if app.state != AppState.ON and not app.by.startswith(USER):
+        rules = [r for r in rules if r.action == "stop" or r.force]
+    found = [(stamp(at), r) for r in rules for at in upcoming(r, schedules.timezone, now, 1)]
+    return sorted(found, key=lambda f: f[0])
+
+
+@router.get("/api/schedules")
+async def schedules(request: Request) -> list[dict]:
+    default, now = request.app.state.settings.schedules.timezone, datetime.now(UTC)
+    return [
+        {
+            "name": rule.name,
+            "action": rule.action,
+            "cron": rule.cron,
+            "timezone": rule.timezone or default,
+            "force": rule.force,
+            "paused": rule.paused,
+            "apps": [{"cluster": a.cluster, "name": a.name} for a in apps],
+            "next": [] if rule.paused else [stamp(at) for at in upcoming(rule, default, now, 3)],
+        }
+        for rule, apps in visible_rules(request)
+    ]
 
 
 @router.get("/api/history")

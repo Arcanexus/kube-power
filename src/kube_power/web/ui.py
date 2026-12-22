@@ -18,6 +18,7 @@ from kube_power.model import AppState
 from kube_power.placement import NodeFit, Placement
 from kube_power.resources import NodeUsage
 from kube_power.web import api, login
+from kube_power.web.cron_text import describe
 from kube_power.web.i18n import COOKIE as LANG_COOKIE
 from kube_power.web.i18n import LOCALES, cpu, mem, t
 from kube_power.web.templating import STATIC, templates
@@ -33,6 +34,7 @@ STATE_ICONS = {
     "starting": "loader",
     "error": "error",
     "interrupted": "warning",
+    "skipped": "ban",  # in the history only: a schedule rule that gave up
 }
 
 
@@ -216,6 +218,14 @@ def mount(app: FastAPI) -> None:
             entries = [e for e in found if login.sees(e.cluster)]
         return _page(request, "history.html", "history", cluster, entries=entries, app_filter=app, user_filter=user)
 
+    @app.get("/schedules", include_in_schema=False)
+    async def schedules(request: Request, cluster: str = "") -> HTMLResponse:
+        names = _clusters(request, cluster)
+        rules = [{**r, "text": describe(r["cron"])} for r in await api.schedules(request)]
+        if cluster:  # the rules that act on it, and what they do there
+            rules = [{**r, "apps": apps} for r in rules if (apps := [a for a in r["apps"] if a["cluster"] in names])]
+        return _page(request, "schedules.html", "schedules", cluster, rules=rules)
+
     def _found(request: Request, cluster: str, name: str):
         app_ = api._app(request, cluster, name)
         return app_, api._app_dict(request, app_)
@@ -239,9 +249,10 @@ def mount(app: FastAPI) -> None:
     @app.get("/apps/{cluster}/{name}", include_in_schema=False)
     async def detail(request: Request, cluster: str, name: str) -> HTMLResponse:
         found, data = _found(request, cluster, name)
-        steps, blockers = await api._plan(request, found, "start" if found.state == AppState.OFF else "stop")
+        steps, blockers = await request.app.state.actions.plan(found, "start" if found.state == AppState.OFF else "stop")
         store = request.app.state.history
         entries = await asyncio.to_thread(store.list, cluster, name) if store is not None else []
         pods = api._cache(request).pods(cluster, name)
         context = {"app": data, "steps": steps, "blockers": blockers, "pods": pods, "entries": entries[:10]}
+        context["planned"] = api.planned(request, found)
         return templates.TemplateResponse(request, "_app_detail.html", context)

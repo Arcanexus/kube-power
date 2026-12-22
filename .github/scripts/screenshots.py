@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from kube_power import annotations as ann  # noqa: E402
 from kube_power.clusters import Cluster  # noqa: E402
-from kube_power.config import ArgocdSettings, AuthSettings, OperatorRecipe, Settings  # noqa: E402
+from kube_power.config import ArgocdSettings, AuthSettings, OperatorRecipe, ScheduleRule, SchedulesSettings, Settings  # noqa: E402
 from kube_power.history import Entry  # noqa: E402
 from kube_power.model import AppState  # noqa: E402
 from kube_power.resources import requests_annotation  # noqa: E402
@@ -269,6 +269,15 @@ def demo_app(auth: bool = False):
     settings = Settings()
     settings.protected = ["argocd", "kube-power", "ingress-nginx"]
     settings.operators = {"awx": OperatorRecipe(namespaces=["awx"], operator_selector="", block_if_pods="app=awx-job")}
+    settings.schedules = SchedulesSettings(
+        rules=[
+            ScheduleRule("media-night", "stop", "0 23 * * MON-FRI", categories=["media", "photos"]),
+            ScheduleRule("media-morning", "start", "0 7 * * MON-FRI", categories=["media", "photos"]),
+            ScheduleRule("lab-weekend", "stop", "0 20 * * FRI", clusters=["lab"]),
+            ScheduleRule("documents-month-end", "start", "0 6 L * *", categories=["documents"], force=True),
+            ScheduleRule("awx-first-friday", "stop", "0 20 * * FRI#1", timezone="UTC", apps=["awx"], paused=True),
+        ]
+    )
     if auth:
         secrets = Path(tempfile.mkdtemp())
         (secrets / "admin.password").write_text("demo")
@@ -325,6 +334,7 @@ SHOTS = {
     "confirm": ("cards", 1280, 900, "light", "confirm"),
     "dark": ("cards", 1280, 900, "dark", None),
     "phone": ("cards", 390, 844, "light", None),
+    "schedules": ("schedules", 1280, 760, "light", None),
     "about": ("about", 1280, 760, "light", None),
     "login": ("login", 1280, 720, "light", None),
 }
@@ -341,7 +351,9 @@ async def shoot(names):
         browser = await p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
         for name in names:
             path, width, height, theme, action = SHOTS[name]
-            page = await browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2, locale="en-US")
+            page = await browser.new_page(
+                viewport={"width": width, "height": height}, device_scale_factor=2, locale="en-US", timezone_id="Europe/Paris"
+            )
             await page.add_init_script(f"localStorage.setItem('kp-theme', '{theme}')")
             port = PORT + 1 if name == "login" else PORT
             await page.goto(f"http://127.0.0.1:{port}/{path}")
