@@ -99,3 +99,8 @@ and the chart).
   main (`.github/scripts/docs_to_wiki.py`, a page missing from its list fails the tests), and the product
   website `site/` on GitHub Pages with the screenshots of `docs/images/`. README with features, screenshots
   and quick start.
+
+### Fixed
+
+- The detail panel opens on the right, over the page, and the messages float again: since `v1.0.0-rc.2` both were at the very
+  bottom of the page, their rules lost in an unclosed comment of the style sheet.

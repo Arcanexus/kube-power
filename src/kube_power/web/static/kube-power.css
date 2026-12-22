@@ -342,7 +342,8 @@ td.actions .retry span { display: none; }
 .ghost-track { grid-column: 1 / -1; height: 18px; margin-top: 4px; padding: 1px; border: 1px solid var(--kp-line-strong); border-radius: var(--kp-radius); background: var(--kp-surface); }
 .ghost { height: 14px; min-width: 14px; border: 2px dashed var(--kp-off-line); border-radius: 6px; background: var(--kp-off-soft); }
 
-/* Detail panel and .drawer {
+/* Detail panel and messages */
+.drawer {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: min(32rem, 100vw); overflow-y: auto; padding: 1rem 1.25rem;
   background: var(--kp-surface); border-left: 1px solid var(--kp-line); box-shadow: -8px 0 24px rgba(0, 0, 0, .18);
 }
