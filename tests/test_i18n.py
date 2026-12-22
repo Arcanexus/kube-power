@@ -8,7 +8,7 @@ from kube_power.web import i18n
 from kube_power.web.templating import HERE, STATIC
 from test_api import FakeHistory, _client, _settings
 
-PAGES = ("/cards", "/table", "/nodes", "/history", "/apps/k3s/immich")
+PAGES = ("/cards", "/table", "/nodes", "/history", "/about", "/apps/k3s/immich")
 
 
 def _fields(text):

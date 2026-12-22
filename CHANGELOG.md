@@ -11,6 +11,8 @@ and the chart).
 
 ### Added
 
+- The version at the bottom of every page, and an About page with the official links, the license, the components and
+  what the instance runs.
 - UI in English and in French: the browser's language, or the one chosen in the user menu; numbers, units and dates
   follow it. A new language is one file in `src/kube_power/web/locales/`.
 - Nodes view: the apps that are off are listed under the nodes of their cluster with their switch, what they free and

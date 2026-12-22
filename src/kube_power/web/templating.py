@@ -24,7 +24,8 @@ def _static_version() -> str:
 
 STATIC_VERSION = _static_version()
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.globals["version"] = __version__
+# v1.2.3 for a release, the name as it is for a build of a branch (main)
+templates.env.globals["version_label"] = f"v{__version__}" if __version__[:1].isdigit() else __version__
 templates.env.globals.update(
     t=i18n.t,
     tn=i18n.tn,
