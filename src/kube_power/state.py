@@ -145,6 +145,7 @@ class ClusterStore:
     apps: dict[str, App] = field(default_factory=dict)
     pods_by_app: dict[str, list[dict]] = field(default_factory=dict)
     usage: dict[tuple[str, str], tuple[float, int]] = field(default_factory=dict)  # metrics-server, by pod
+    rss: dict[tuple[str, str], int] | None = None  # Prometheus, by pod; None: the cluster has no Prometheus
     peaks: dict[str, tuple[float | None, int | None]] = field(default_factory=dict)  # Prometheus, by app
     reachable: bool = False
     error: str = "not read yet"
@@ -224,7 +225,8 @@ class StateCache:
         store, app = self.stores[cluster], self.stores[cluster].apps[name]
         application = self.application(cluster, name) or {}
         annotations = (application.get("metadata") or {}).get("annotations") or {}
-        return app_resources(app, store.pods_by_app.get(name, []), store.usage, store.peaks.get(name, (None, None)), annotations)
+        peaks = store.peaks.get(name, (None, None))
+        return app_resources(app, store.pods_by_app.get(name, []), store.usage, peaks, annotations, store.rss)
 
     def node_usage(self, cluster: str) -> list[NodeUsage]:
         store = self.stores[cluster]
@@ -387,6 +389,17 @@ class StateCache:
                 self.stores[cluster].usage = {}
             await self.sleep(METRICS_INTERVAL)
 
+    async def rss_loop(self, cluster: str) -> None:
+        """Current RSS memory every 15 seconds, when the cluster has a Prometheus (else metrics-server's memory)."""
+        prometheus = self.sources[cluster].prometheus()
+        if prometheus is None:
+            return
+        store = self.stores[cluster]
+        store.rss = {}
+        while True:
+            store.rss = await prometheus.rss(self._namespaces(cluster))
+            await self.sleep(METRICS_INTERVAL)
+
     async def prometheus_loop(self, cluster: str) -> None:
         """7-day peaks of every app every 5 minutes, when the cluster has a Prometheus."""
         prometheus = self.sources[cluster].prometheus()
@@ -402,5 +415,6 @@ class StateCache:
     async def run(self) -> None:
         """Every loop of every cluster, until cancelled."""
         tasks = [self.watch_loop(c, kind) for c in self.sources for kind in KINDS]
-        tasks += [loop(c) for c in self.sources for loop in (self.refresh_loop, self.metrics_loop, self.prometheus_loop)]
+        loops = (self.refresh_loop, self.metrics_loop, self.rss_loop, self.prometheus_loop)
+        tasks += [loop(c) for c in self.sources for loop in loops]
         await asyncio.gather(*tasks)

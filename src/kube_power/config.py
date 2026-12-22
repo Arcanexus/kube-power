@@ -71,11 +71,11 @@ class ArgocdSettings:
 
 @dataclass
 class PrometheusSettings:
-    """The Prometheus giving the 7-day peaks of a cluster (optional).
+    """The Prometheus giving the used memory (RSS) and the 7-day peaks of a cluster (optional).
 
     Adapted from kube-tower's resources.prometheus (same keys)."""
 
-    url: str = ""  # e.g. http://prometheus-operated.monitoring:9090; empty: no 7-day peaks
+    url: str = ""  # e.g. http://prometheus-operated.monitoring:9090; empty: no RSS memory, no 7-day peaks
     # One Prometheus for several clusters: the label that tells them apart (e.g. cluster), and its value for
     # this cluster (empty: the name of the cluster in kube-power).
     cluster_label: str = ""

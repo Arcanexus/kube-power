@@ -19,7 +19,7 @@ same thing.
 | `config.timeouts.stop` / `.start` | `5m` / `10m` | Until the last pod is gone / until Healthy (and Synced, if it was at stop) |
 | `config.historySize` | `100` | Actions kept in the `kube-power-history` ConfigMap |
 | `config.clusters.argocd.namespace` / `.url` | `argocd` / `""` | Where the Applications live, and the Argo CD UI each app links to |
-| `config.clusters.prometheus.url` | `""` | Prometheus of the 7-day peaks (empty: none) |
+| `config.clusters.prometheus.url` | `""` | Prometheus of the used memory (RSS) and the 7-day peaks (empty: none, the used memory is metrics-server's) |
 | `clusters` | `[]` | Other clusters, as in kube-tower: `name` with `server` and `config` or `kubeconfig` (the chart creates the Secret), or `existingSecret` |
 | `clusters[].argocd.url` / `.namespace` / `.cluster` | `""` / `argocd` / `""` | Argo CD of that cluster; `cluster`: its Applications are in the Argo CD of another registered cluster |
 | `clusters[].prometheus.url` / `.existingSecret` / `.key` | `""` / `""` / `authorization` | Prometheus of that cluster, and the Secret holding its `Authorization` header |

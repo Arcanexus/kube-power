@@ -38,8 +38,8 @@ and the chart).
   (reopened with a backoff of 1 s to 30 s, an unreachable cluster shown without blocking the others), pods
   read every 30 s; state changes pushed to subscribers filtered by the clusters they may see; an app left
   in `stopping` or `starting` by a restart shows `interrupted`.
-- Requests and limits of each app, current usage from metrics-server (every 15 s), 7-day peaks from
-  Prometheus (every 5 min, optional), pod and job counts, and node usage split by app; an app that is off
+- Requests and limits of each app, current CPU from metrics-server and memory (RSS) from Prometheus (every
+  15 s; metrics-server's memory for a cluster without a Prometheus), 7-day peaks from Prometheus (every 5 min, optional), pod and job counts, and node usage split by app; an app that is off
   shows the requests saved at stop.
 - History of the actions in the `kube-power-history` ConfigMap (last 100, conflicts retried), one Event on
   the Application and one JSON log line per action.

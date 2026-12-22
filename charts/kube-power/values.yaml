@@ -52,7 +52,7 @@ config:
       namespace: argocd
       url: ""                     # e.g. https://argocd.example.com: each app links to its page
     prometheus:
-      url: ""                     # e.g. http://prometheus-operated.monitoring:9090: 7-day peaks
+      url: ""                     # e.g. http://prometheus-operated.monitoring:9090: used memory (RSS), 7-day peaks
 
 # Other clusters (inline credentials or an existing Secret), plus where their Applications
 # live and their Prometheus:

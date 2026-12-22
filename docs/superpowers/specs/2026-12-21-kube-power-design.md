@@ -116,8 +116,8 @@ because when a chart does not set `replicas`, Argo CD sees no difference and wou
 | Source | Gives |
 | --- | --- |
 | Kubernetes (pod requests, limits) | what the app reserves and its ceiling; requests are what frees room for the scheduler |
-| metrics-server | current CPU and memory |
-| Prometheus (optional) | 7-day peak CPU and memory, from `container_cpu_usage_seconds_total` and `container_memory_working_set_bytes` |
+| metrics-server | current CPU (and memory, for a cluster without a Prometheus) |
+| Prometheus (optional) | current memory (RSS) and 7-day peak CPU and memory, from `container_cpu_usage_seconds_total` and `container_memory_rss` |
 
 An app that is off keeps the numbers saved at stop, to show what it frees.
 

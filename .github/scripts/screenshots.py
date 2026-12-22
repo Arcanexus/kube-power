@@ -241,6 +241,15 @@ def demo_app(auth: bool = False):
     for name in data:
         cache.resync(name)
         cache.stores[name].nodes = data[name].nodes()  # read by the refresh loop in the real app
+    # Read from metrics-server (CPU) and Prometheus (RSS memory, 7-day peaks) by the loops of the real app
+    store = cache.stores["k3s"]
+    store.usage = {("immich", "immich-server-1"): (0.18, 0), ("immich", "immich-postgres-0"): (0.04, 0)}
+    store.rss = {
+        ("immich", "immich-server-1"): 780 * 2**20,
+        ("immich", "immich-server-2"): 640 * 2**20,
+        ("immich", "immich-postgres-0"): 210 * 2**20,
+    }
+    store.peaks = {"immich": (2.4, 3 * GI)}
     cache.running[("k3s", "n8n")] = AppState.STOPPING  # an action that runs, not an interrupted one
     cache.rebuild("k3s")
     return create_app(settings, cache, history=History(), background=False)

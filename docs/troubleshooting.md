@@ -44,8 +44,16 @@ kube-power cannot reach it: the card says the error. Check the cluster Secret an
 
 ## No CPU or memory use
 
-The current use comes from metrics-server, the 7-day peaks from Prometheus (`clusters.prometheus.url`).
-Without them, the cards show requests and limits only.
+The current CPU comes from metrics-server; the current memory (RSS) and the 7-day peaks come from Prometheus
+(`clusters.prometheus.url`), which must scrape the kubelets' cAdvisor metrics (`container_memory_rss`). A
+cluster without a Prometheus shows metrics-server's memory instead; with one that does not answer, the used
+memory shows `–` rather than another metric, and the log says why. Without either, the detail panel shows
+requests and limits only.
+
+## The used memory is lower than in `kubectl top`
+
+`kubectl top` shows the working set, which adds part of the file cache to the memory of the processes.
+kube-power shows the RSS memory, without that cache, when the cluster has a Prometheus.
 
 ## The admin password
 

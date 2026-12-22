@@ -36,7 +36,7 @@ clusters:
     namespace: argocd          # namespace of the Application objects
     url: ""                    # Argo CD UI: each app links to <url>/applications/<namespace>/<app>
     cluster: ""                # registered cluster running a central Argo CD; empty: the cluster's own
-  prometheus:                  # 7-day peaks (optional)
+  prometheus:                  # used memory (RSS) and 7-day peaks (optional)
     url: ""                    # e.g. http://prometheus-operated.monitoring:9090
     clusterLabel: ""           # one Prometheus for several clusters: the label that tells them apart
     clusterValue: ""           # its value for the cluster (default: the cluster's name)
