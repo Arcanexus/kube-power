@@ -116,7 +116,7 @@ async def test_prometheus_query_text():
     selector = 'namespace=~"immich",pod=~"server-.*|pg-.*",container!=""'
     assert queries == [
         f"max_over_time(sum(rate(container_cpu_usage_seconds_total{{{selector}}}[5m]))[7d:5m])",
-        f"max_over_time(sum(container_memory_working_set_bytes{{{selector}}})[7d:5m])",
+        f"max_over_time(sum(container_memory_rss{{{selector}}})[7d:5m])",
     ]
 
 
@@ -140,6 +140,29 @@ async def test_prometheus_error_gives_none(caplog):
     assert await prom.peaks(["immich"], ["s-.*"]) == (None, None)
     assert len([r for r in caplog.records if "Prometheus" in r.getMessage()]) == 1  # logged once per cluster
     assert await prom.peaks([], []) == (None, None)
+
+
+async def test_prometheus_rss_by_pod():
+    queries = []
+
+    def handler(request):
+        queries.append(request.url.params["query"])
+        result = [
+            {"metric": {"namespace": "immich", "pod": "server-1"}, "value": [0, "1048576"]},
+            {"metric": {"namespace": "immich", "pod": "pg-0"}, "value": [0, "2048"]},
+        ]
+        return httpx.Response(200, json={"status": "success", "data": {"result": result}})
+
+    prom = _client(handler, cluster_label="cluster")
+    assert await prom.rss(["awx", "immich"]) == {("immich", "server-1"): 1048576, ("immich", "pg-0"): 2048}
+    assert queries == ['sum by (namespace, pod) (container_memory_rss{namespace=~"awx|immich",container!="",cluster="k3s"})']
+    assert await prom.rss([]) == {} and len(queries) == 1
+
+
+async def test_prometheus_rss_error_gives_nothing(caplog):
+    prom = _client(lambda request: httpx.Response(500, text="boom"))
+    assert await prom.rss(["immich"]) == {} and await prom.rss(["immich"]) == {}
+    assert len([r for r in caplog.records if "Prometheus" in r.getMessage()]) == 1  # logged once per cluster
 
 
 def _node(name, cpu="4", mem="8Gi"):
@@ -200,6 +223,16 @@ def test_app_resources_counts_and_usage():
     assert (res.cpu_peak_7d, res.mem_peak_7d) == (1.5, 4000)
     assert (res.pods_ready, res.pods_expected, res.pods_failed) == (2, 3, 1)  # job pods are not counted as ready pods
     assert (res.jobs_running, res.cronjobs_active, res.cronjobs_suspended) == (1, 1, 1)
+
+
+def test_app_resources_memory_used_is_the_rss_of_prometheus():
+    pods = [_pod("server-1"), _pod("server-2")]
+    usage = {("immich", "server-1"): (0.2, 100), ("immich", "server-2"): (0.1, 50)}
+    rss = {("immich", "server-1"): 70, ("immich", "server-2"): 20, ("other", "server-1"): 5}
+    res = app_resources(_app(), pods, usage, (None, None), {}, rss)
+    assert res.mem_used == 90 and res.cpu_used == pytest.approx(0.3)  # the CPU stays metrics-server's
+    assert app_resources(_app(), pods, {}, (None, None), {}, rss).mem_used == 90  # without metrics-server
+    assert app_resources(_app(), pods, usage, (None, None), {}, {}).mem_used is None  # never another metric instead
 
 
 def test_app_resources_without_metrics():

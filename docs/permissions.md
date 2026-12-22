@@ -13,7 +13,7 @@ database, a Secret, a Service or an Ingress.
 | DaemonSets, HorizontalPodAutoscalers | get, list, watch | an app with one gets no switch |
 | pods, nodes | get, list, watch | pods and jobs of each app, requests, the Nodes view |
 | Ingresses | get, list, watch | the link to each app |
-| `metrics.k8s.io` pods, nodes | get, list | current CPU and memory (metrics-server) |
+| `metrics.k8s.io` pods, nodes | get, list | current CPU, and memory of a cluster without a Prometheus (metrics-server) |
 | `events.k8s.io` Events | create | one Event on the Application per stop and start |
 
 In kube-power's own namespace only (a Role):

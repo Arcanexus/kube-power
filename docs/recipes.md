@@ -86,8 +86,9 @@ spec:
 | state of the apps (on, stopping, off, starting, error, interrupted) | the Applications, watched | at once, pushed to the browsers |
 | workloads (replicas, suspend) | Deployments, StatefulSets, CronJobs, watched | at once |
 | pods and jobs, requests and limits | the pods | every 30 seconds |
-| current CPU and memory | metrics-server (optional) | every 15 seconds |
-| 7-day peak CPU and memory | Prometheus (optional, `clusters.prometheus.url`): `container_cpu_usage_seconds_total` and `container_memory_working_set_bytes` | every 5 minutes |
+| current CPU | metrics-server (optional) | every 15 seconds |
+| current memory | the RSS memory from Prometheus (`clusters.prometheus.url`): `container_memory_rss`; metrics-server for a cluster without a Prometheus | every 15 seconds |
+| 7-day peak CPU and memory | Prometheus (optional, `clusters.prometheus.url`): `container_cpu_usage_seconds_total` and `container_memory_rss` | every 5 minutes |
 
 Requests are what frees room for the scheduler. An app that is off keeps the requests saved at stop
 (`power.arcanexus.com/requests` on its Application), to show what it frees. An app in `stopping` or

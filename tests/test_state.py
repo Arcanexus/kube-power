@@ -299,11 +299,11 @@ async def test_run_starts_loops(monkeypatch):
         started.append(args)
 
     monkeypatch.setattr(cache, "watch_loop", loop)
-    for name in ("refresh_loop", "metrics_loop", "prometheus_loop"):
+    for name in ("refresh_loop", "metrics_loop", "rss_loop", "prometheus_loop"):
         monkeypatch.setattr(cache, name, loop)
     await cache.run()
     assert ("k3s", "Application") in started and ("k3s",) in started
-    assert len(started) == 7
+    assert len(started) == 8
 
 
 def test_kubernetes_source(monkeypatch):
@@ -393,6 +393,33 @@ async def test_metrics_and_resources():
     with pytest.raises(asyncio.CancelledError):
         await cache.metrics_loop("k3s")
     assert cache.stores["k3s"].usage == {}
+
+
+async def test_rss_loop():
+    source = FakeSource([_application()], [_deployment("immich-server")], [_pod("s-1", "immich-server")])
+    cache, _ = _cache({"k3s": source})
+    cache.resync("k3s")
+    cache.stores["k3s"].usage = source.metrics(["immich"])
+    await cache.rss_loop("k3s")  # no Prometheus: returns at once, the memory is metrics-server's
+    assert cache.resources("k3s", "immich").mem_used == 1000
+
+    class Prom:
+        async def rss(self, namespaces):
+            assert namespaces == ["immich"]
+            assert cache.resources("k3s", "immich").mem_used is None  # not another metric before the first answer
+            return {("immich", "s-1"): 700}
+
+    source.prom = Prom()
+
+    async def fake_sleep(seconds):
+        assert seconds == 15
+        raise asyncio.CancelledError
+
+    cache.sleep = fake_sleep
+    with pytest.raises(asyncio.CancelledError):
+        await cache.rss_loop("k3s")
+    res = cache.resources("k3s", "immich")
+    assert res.mem_used == 700 and res.cpu_used == 0.1
 
 
 async def test_prometheus_loop():

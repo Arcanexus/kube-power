@@ -50,7 +50,7 @@ Starting needs no confirmation: the switch starts the app at once.
 ## Detail panel
 
 Clicking an app's name opens its state and action, its links, its requests, limits, current use and 7-day
-peak, what goes to 0 (or comes back), its pods and its last actions.
+peak (memory: RSS, from Prometheus), what goes to 0 (or comes back), its pods and its last actions.
 
 ![Detail panel](images/detail.png)
 

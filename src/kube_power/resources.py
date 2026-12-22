@@ -1,5 +1,6 @@
-"""CPU and memory of the apps: what they reserve (requests), may use (limits), use now (metrics-server)
-and used at peak over 7 days (Prometheus, optional); and how the nodes are filled (Nodes view)."""
+"""CPU and memory of the apps: what they reserve (requests), may use (limits), use now (metrics-server;
+the RSS memory from Prometheus when there is one) and used at peak over 7 days (Prometheus, optional);
+and how the nodes are filled (Nodes view)."""
 
 from __future__ import annotations
 
@@ -114,7 +115,7 @@ def pod_patterns(workloads: list[Workload]) -> list[str]:
 
 
 class PrometheusClient:
-    """7-day peaks of CPU and memory from Prometheus (or a compatible API: Thanos, Mimir, VictoriaMetrics)."""
+    """RSS memory now and 7-day peaks of CPU and memory from Prometheus (or a compatible API: Thanos, Mimir, VictoriaMetrics)."""
 
     def __init__(self, settings: PrometheusSettings, cluster: str, transport: httpx.AsyncBaseTransport | None = None):
         self.settings, self.cluster, self.transport = settings, cluster, transport
@@ -128,17 +129,42 @@ class PrometheusClient:
             headers["Authorization"] = value
         return headers
 
-    def _selector(self, namespaces: list[str], pods: list[str]) -> str:
-        terms = [f'namespace=~"{"|".join(namespaces)}"', f'pod=~"{"|".join(pods)}"', 'container!=""']
+    def _selector(self, namespaces: list[str], pods: list[str] | None = None) -> str:
+        terms = [f'namespace=~"{"|".join(namespaces)}"']
+        if pods:
+            terms.append(f'pod=~"{"|".join(pods)}"')
+        terms.append('container!=""')
         if self.settings.cluster_label:
             terms.append(f'{self.settings.cluster_label}="{self.settings.cluster_value or self.cluster}"')
         return ",".join(terms)
 
-    async def _query(self, http: httpx.AsyncClient, query: str) -> float | None:
-        response = await http.get(f"{self.settings.url.rstrip('/')}/api/v1/query", params={"query": query})
-        response.raise_for_status()
-        result = response.json()["data"]["result"]
-        return float(result[0]["value"][1]) if result else None
+    async def _query(self, *queries: str) -> list[list[dict]] | None:
+        """The result of each query; None on any error, logged once until Prometheus answers again."""
+        results = []
+        try:
+            async with httpx.AsyncClient(timeout=PROMETHEUS_TIMEOUT, headers=self._headers(), transport=self.transport) as http:
+                for query in queries:
+                    response = await http.get(f"{self.settings.url.rstrip('/')}/api/v1/query", params={"query": query})
+                    response.raise_for_status()
+                    results.append(response.json()["data"]["result"])
+        except Exception as exc:  # noqa: BLE001 - Prometheus is optional: no used memory nor peaks, the rest works
+            if not self._error_logged:
+                log.warning(
+                    "cluster %s: Prometheus %s unavailable, no used memory nor 7-day peaks: %s",
+                    self.cluster, self.settings.url, exc,
+                )  # fmt: skip
+                self._error_logged = True
+            return None
+        self._error_logged = False
+        return results
+
+    async def rss(self, namespaces: list[str]) -> dict[tuple[str, str], int]:
+        """Current RSS memory (bytes) by (namespace, pod); empty on any error or without data."""
+        if not namespaces:
+            return {}
+        results = await self._query(f"sum by (namespace, pod) (container_memory_rss{{{self._selector(namespaces)}}})")
+        series = results[0] if results else []
+        return {(s["metric"]["namespace"], s["metric"]["pod"]): int(float(s["value"][1])) for s in series}
 
     async def peaks(self, namespaces: list[str], pods: list[str]) -> tuple[float | None, int | None]:
         """(peak CPU in cores, peak memory in bytes) over 7 days; (None, None) on any error or without data."""
@@ -146,17 +172,9 @@ class PrometheusClient:
             return None, None
         selector = self._selector(namespaces, pods)
         cpu_query = f"max_over_time(sum(rate(container_cpu_usage_seconds_total{{{selector}}}[5m]))[7d:5m])"
-        mem_query = f"max_over_time(sum(container_memory_working_set_bytes{{{selector}}})[7d:5m])"
-        try:
-            async with httpx.AsyncClient(timeout=PROMETHEUS_TIMEOUT, headers=self._headers(), transport=self.transport) as http:
-                cpu = await self._query(http, cpu_query)
-                mem = await self._query(http, mem_query)
-        except Exception as exc:  # noqa: BLE001 - Prometheus is optional: no peaks, the rest works
-            if not self._error_logged:
-                log.warning("cluster %s: Prometheus %s unavailable, no 7-day peaks: %s", self.cluster, self.settings.url, exc)
-                self._error_logged = True
-            return None, None
-        self._error_logged = False
+        mem_query = f"max_over_time(sum(container_memory_rss{{{selector}}})[7d:5m])"
+        results = await self._query(cpu_query, mem_query)
+        cpu, mem = (float(r[0]["value"][1]) if r else None for r in results or ([], []))
         return cpu, None if mem is None else int(mem)
 
 
@@ -206,12 +224,18 @@ def app_resources(
     usage: dict[tuple[str, str], tuple[float, int]],
     peaks: tuple[float | None, int | None],
     application_annotations: dict[str, str],
+    rss: dict[tuple[str, str], int] | None = None,
 ) -> Resources:
-    """The numbers of one app. An app that is off shows the requests saved at stop: what it frees."""
+    """The numbers of one app. An app that is off shows the requests saved at stop: what it frees.
+
+    `rss`: the RSS memory by pod of a cluster with a Prometheus, the only used memory shown there; None
+    without a Prometheus, the used memory is then the one of `usage` (metrics-server)."""
     cpu_req, cpu_lim, mem_req, mem_lim = sum_requests(pods)
     if app.state == AppState.OFF:
         cpu_req, mem_req = _saved_requests(application_annotations)
-    used = [usage[k] for p in pods if (k := ((p.get("metadata") or {}).get("namespace", ""), p["metadata"]["name"])) in usage]
+    keys = [((p.get("metadata") or {}).get("namespace", ""), p["metadata"]["name"]) for p in pods]
+    used = [usage[k] for k in keys if k in usage]
+    memory = [u[1] for u in used] if rss is None else [rss[k] for k in keys if k in rss]
     cronjobs = [w for w in app.workloads if w.kind == SUSPENDED_KIND]
     return Resources(
         cpu_request=cpu_req,
@@ -219,7 +243,7 @@ def app_resources(
         mem_request=mem_req,
         mem_limit=mem_lim,
         cpu_used=sum(u[0] for u in used) if used else None,
-        mem_used=sum(u[1] for u in used) if used else None,
+        mem_used=sum(memory) if memory else None,
         cpu_peak_7d=peaks[0],
         mem_peak_7d=peaks[1],
         pods_ready=sum(1 for p in pods if _ready(p) and not _job_pod(p)),
