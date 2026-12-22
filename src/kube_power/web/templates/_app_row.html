@@ -1,6 +1,6 @@
-{% from "_macros.html" import icon, state, switch, retry, links %}
+{% from "_macros.html" import icon, state, switch, retry, links, search_text %}
 {% set r = app.resources %}
-<tr data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}" data-namespaces="{{ app.namespaces | join(' ') }}">
+<tr data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}" data-namespaces="{{ app.namespaces | join(' ') }}" data-search="{{ search_text(app) }}">
   <th scope="row" data-sort-value="{{ app.name }}"><button type="button" class="app-name" data-detail aria-label="Détails de {{ app.name }}">{{ app.name }}</button></th>
   <td data-sort-value="{{ app.cluster }}">{{ app.cluster }}</td>
   <td data-sort-value="{{ app.category }}">{{ app.category }}</td>
@@ -9,5 +9,5 @@
   <td class="num" data-sort-value="{{ r.cpuRequest }}"><span data-field="cpuRequest">{{ r.cpuRequest | cpu }}</span></td>
   <td class="num" data-sort-value="{{ r.podsReady }}"><span data-field="pods">{{ r.podsReady }}/{{ r.podsExpected }}</span></td>
   <td class="num" data-sort-value="{{ r.jobsRunning }}"><span data-field="jobsRunning">{{ r.jobsRunning }}</span></td>
-  <td class="actions">{{ switch(app) }}{{ retry(app) }}{{ links(app) }}</td>
+  <td class="actions"><div>{{ links(app, aligned=true) }}{{ switch(app) }}{{ retry(app) }}</div></td>
 </tr>

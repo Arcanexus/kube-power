@@ -60,7 +60,7 @@
   }
 }
 
-:root { --kp-off: #5d6675; --kp-off-soft: #eef0f3; --kp-topbar-height: 3.5rem; --kp-touch: 44px; }
+:root { --kp-off: var(--kp-unk); --kp-off-soft: var(--kp-unk-soft); --kp-topbar-height: 3.5rem; --kp-touch: 44px; }
 
 /* Base elements */
 *, *::before, *::after { box-sizing: border-box; }
@@ -153,6 +153,9 @@ main:focus { outline: none; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; margin-bottom: 1rem; }
 .toolbar h1 { margin: 0; }
 .toolbar form, .filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0; }
+.filters input[type="search"] { width: 16rem; max-width: 100%; }
+.filter-count { margin: 0; color: var(--kp-muted); }
+.filter-count:empty { display: none; }
 .group { margin-bottom: 1.5rem; }
 
 /* States: a shape and a word for each */
@@ -170,7 +173,7 @@ main:focus { outline: none; }
 .cards { display: grid; gap: var(--kp-gap); grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
 @media (min-width: 90rem) { .cards { grid-template-columns: repeat(4, 1fr); } }
 .app-card { display: flex; flex-direction: column; gap: .5rem; padding: .9rem 1rem; }
-.app-card[data-state="off"] { background: var(--kp-off-soft); }
+.app-card[data-state="off"] { background: var(--kp-off-soft); border-color: var(--kp-err); }
 .app-card > header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .app-card h3 { margin: 0; font-size: 1.05rem; }
 .app-card p, .app-card ul { margin: 0; }
@@ -206,7 +209,8 @@ tbody tr:last-child > * { border-bottom: 0; }
 .sort:hover { color: var(--kp-accent); filter: none; }
 th[aria-sort="descending"] .sort::after { content: " ↓"; }
 th[aria-sort="ascending"] .sort::after { content: " ↑"; }
-td.actions { display: flex; align-items: center; gap: .25rem; }
+td.actions > div { display: flex; align-items: center; gap: .25rem; }
+td.actions .icon-slot { flex: 0 0 var(--kp-touch); }
 td.actions .switch-box { flex-direction: row; gap: .4rem; align-items: center; }
 
 /* Nodes: one bar per node split into apps */
@@ -254,6 +258,7 @@ dialog menu { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5
   .view-link { flex-direction: column; gap: .1rem; flex: 1; font-size: .72rem; }
   .topbar-end { margin-left: auto; }
   main { padding-bottom: calc(var(--kp-tabbar-height) + 1.5rem); }
+  .filters input[type="search"] { width: 100%; }
   .cards { grid-template-columns: 1fr; }
   .toast { bottom: calc(var(--kp-tabbar-height) + 1rem); }
 }

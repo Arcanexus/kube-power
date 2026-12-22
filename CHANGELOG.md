@@ -11,6 +11,11 @@ and the chart).
 
 ### Added
 
+- Cards and Table views: a search field that filters while typing (name, cluster, category, namespaces) and, in
+  the Cards view too, a filter by state; both are kept from one view to the other in the browser tab.
+- A red border on the card of an app that is off.
+- Dark theme: the card of an app that is off is dark too, its name was unreadable.
+- Table view: the links to Argo CD and to the app come first in the actions, aligned from row to row.
 - Project skeleton: package `kube_power`, JSON logs, tests pipeline (ruff, pytest, 90 % coverage
   threshold, coverage badge) and Dependabot for pip, Docker and GitHub Actions.
 - Settings read from `/etc/kube-power/config.yaml` (`KUBE_POWER_CONFIG`), with kube-tower's formats:

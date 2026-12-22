@@ -32,6 +32,7 @@ instead of fighting its self-heal, and it never deletes anything.
 | 🔒 **Protected apps** | Argo CD, kube-power and the apps you list never get a switch; nor do apps with a DaemonSet or an HPA. |
 | ⚙ **Operators** | A recipe stops the operator first and refuses a stop while a job runs; databases start first. |
 | 📊 **What it frees** | Requests, limits, current use and 7-day peaks per app; a Nodes view of which app fills which node. |
+| 🔎 **Find it fast** | Search as you type by name, cluster, category or namespace, and filter by state (on, off…). |
 | 🌐 **Several clusters** | Its own cluster and any cluster registered with a Secret, with their own Argo CD or a central one. |
 | 👤 **Who did what** | Login, SSO, API keys, roles limited to some clusters; every action in the history, as an Event and in the logs. |
 | 📈 **Metrics** | `kube_power_*` on a port of their own, for Prometheus. |
