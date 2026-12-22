@@ -3,7 +3,9 @@
 One bar per node, as long as its memory, split into what each app **really uses** there. The hatched block is the rest
 of what the node uses: the system, its cache and the pods of no app. What is left is really free. The dashed line marks
 the memory reserved by the pods (their requests), which is what Kubernetes looks at to place a new pod: a node can
-be mostly free and still refuse one. A node using more than 80 % of its CPU or memory is marked **loaded**. Clicking a
+be mostly free and still refuse one. The gauge at the start of the row is the CPU the node uses. A node using
+more than 80 % of its CPU is marked **CPU overload** and its gauge is orange; more than 80 % of its memory, **memory
+overload** and the frame of its bar is orange. Clicking a
 block opens the app.
 
 ![Nodes view](images/nodes.png)
@@ -54,7 +56,7 @@ not where it could go.
 | Reserved memory | the requests of the pods |
 
 A node that is not measured (no metrics-server, or a Prometheus that does not answer) shows its reserved memory
-instead, and a message says so. "Loaded" is then more than 80 % reserved.
+instead, and a message says so. An overload is then more than 80 % reserved, for the CPU too.
 
 Under the nodes of each cluster, **Off on …** lists the apps that are off, which are on no node: the memory each one
 takes back, its switch, and a dashed bar of that memory at the scale of the largest node of the cluster. That memory is

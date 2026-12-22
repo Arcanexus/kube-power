@@ -161,11 +161,15 @@ def test_table_nodes_history_and_detail():
         table = c.get("/table").text
         assert 'aria-sort="descending"' in table and "data-sort" in table
         nodes = c.get("/nodes").text
-        assert "node-1" in nodes and "k3s" in nodes and "chargé" not in nodes
+        assert "node-1" in nodes and "k3s" in nodes and "surcharge" not in nodes and 'aria-label="CPU réservé : ' in nodes
         pod = cache.stores["k3s"].pods[0]
         pod["spec"] = {"nodeName": "node-1", "containers": [{"resources": {"requests": {"memory": "7Gi"}}}]}
         nodes = c.get("/nodes").text
-        assert "chargé" in nodes and 'aria-label="immich : allumée, 7 Gio réservés"' in nodes
+        assert (
+            "surcharge mémoire" in nodes
+            and "surcharge CPU" not in nodes
+            and 'aria-label="immich : allumée, 7 Gio réservés"' in nodes
+        )
         history = c.get("/history").text
         assert "alex" in history and "immich" in history
         detail = c.get("/apps/k3s/immich").text
@@ -302,6 +306,19 @@ def test_nodes_say_which_rule_keeps_an_app_away():
 def test_an_app_without_a_known_pod_counts_as_one():
     # its operator creates its workloads again: the requests saved at the stop
     assert dict(_preview(None)["card"])["Réservé"] == "2 Gio, 0,5 CPU"
+
+
+def test_the_cpu_gauge_opens_the_row_of_a_node():
+    c, cache = _client(_settings())
+    with c:
+        cache.stores["k3s"].node_metrics = {"node-1": (3.5, 1024**3)}
+        busy = c.get("/nodes?cluster=k3s").text
+        cache.stores["k3s"].node_metrics = {"node-1": (1.0, 1024**3)}
+        calm = c.get("/nodes?cluster=k3s").text
+    assert 'aria-label="CPU utilisé : 3,5 CPU sur 4 CPU (88 %)"' in busy and 'stroke-dasharray="88 100"' in busy
+    assert "surcharge CPU" in busy and "surcharge mémoire" not in busy and 'class="gauge high"' in busy
+    assert "(25 %)" in calm and "surcharge" not in calm and 'class="gauge"' in calm
+    assert busy.index('class="gauge high"') < busy.index('class="node-head"')
 
 
 def test_an_app_that_is_off_takes_back_what_it_really_used():

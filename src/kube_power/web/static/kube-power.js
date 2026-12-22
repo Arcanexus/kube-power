@@ -157,7 +157,7 @@
 
   // --- nodes: pointing at an app (or reaching it with the keyboard) shows what turning it off or on changes --------
   let previewed = null, pointer = null, clearTimer;
-  const PREVIEWABLE = ".block, .off-row";
+  const PREVIEWABLE = ".block, .off-row, .gauge";
   function clearPreview() {
     clearTimeout(clearTimer);
     if (!previewed) return;

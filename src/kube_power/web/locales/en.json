@@ -93,7 +93,7 @@
   "table.none": "No application.",
   "nodes.hint": "Memory really used on each node, by app. The dashed line marks what is reserved. Point at an app to see what turning it off or on changes; click it to open it.",
   "nodes.unreachable": "Unreachable: {error}",
-  "nodes.loaded": "loaded",
+  "nodes.cpu_loaded": "CPU overload",
   "nodes.free": "{mem} free",
   "nodes.bar": "Memory used on {node}: {percent} %",
   "nodes.block": "{app}: {state}, {mem}",
@@ -217,5 +217,8 @@
   "nodes.card_none": "none",
   "nodes.card_nodes": "Required nodes",
   "nodes.card_apart": "Kept apart by",
-  "nodes.card_together": "Kept together by"
+  "nodes.card_together": "Kept together by",
+  "nodes.mem_loaded": "memory overload",
+  "nodes.cpu_used": "CPU used: {used} of {total}",
+  "nodes.cpu_reserved": "CPU reserved: {used} of {total}"
 }

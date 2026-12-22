@@ -315,8 +315,16 @@ class NodeUsage:
         return cpu / self.cpu_alloc if self.cpu_alloc else 0.0
 
     @property
+    def cpu_loaded(self) -> bool:
+        return self.cpu_ratio > LOADED_RATIO
+
+    @property
+    def mem_loaded(self) -> bool:
+        return (self.mem_ratio if self.mem_used is None else self.used_ratio) > LOADED_RATIO
+
+    @property
     def loaded(self) -> bool:
-        return max(self.mem_ratio if self.mem_used is None else self.used_ratio, self.cpu_ratio) > LOADED_RATIO
+        return self.cpu_loaded or self.mem_loaded
 
     def as_dict(self) -> dict:
         return {
