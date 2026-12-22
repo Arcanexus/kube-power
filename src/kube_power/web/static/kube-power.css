@@ -189,6 +189,7 @@ main:focus { outline: none; }
 .about-links { margin: 0; padding: 0; list-style: none; }
 .about-links a { display: flex; align-items: center; gap: .6rem; min-height: var(--kp-touch); }
 .about-grid dl { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .6rem .75rem; margin: 0; }
+.about-grid h2 .badge { min-height: 0; line-height: 1.4; }
 .about-grid dt { color: var(--kp-muted); }
 .about-grid dd { margin: 0; overflow-wrap: anywhere; }
 

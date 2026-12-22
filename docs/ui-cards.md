@@ -68,7 +68,7 @@ peak (memory: RSS, from Prometheus), what goes to 0 (or comes back), its pods an
 
 ## History and theme
 
-The history icon lists the last actions (who, when, result, duration). The user menu chooses the light, dark or
+The calendar icon shows the [schedule rules](schedules.md); the next ones of an app are in its detail panel. The history icon lists the last actions (who, when, result, duration). The user menu chooses the light, dark or
 automatic theme (the one of the system), the language, and logs out.
 
 ![Dark theme](images/dark.png)

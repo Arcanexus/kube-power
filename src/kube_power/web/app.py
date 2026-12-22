@@ -11,11 +11,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from kube_power import __version__
+from kube_power.actions import Actions
 from kube_power.auth import Authenticator
 from kube_power.config import Settings
 from kube_power.history import History
 from kube_power.kubeops import KubeOps
 from kube_power.power import PowerExecutor
+from kube_power.schedule import Scheduler
 from kube_power.state import StateCache
 from kube_power.web import api, ui
 from kube_power.web.csrf import add_csrf_protection
@@ -33,15 +35,17 @@ def create_app(
     auth: Authenticator | None = None,
 ) -> FastAPI:
     """`executor` makes the executor of an action from the KubeOps of its cluster; `background` runs the watches
-    of the cache for the life of the app (off in tests, which feed the cache themselves)."""
+    of the cache and the schedule rules for the life of the app (off in tests, which feed the cache themselves)."""
+
+    actions = Actions(cache, settings, executor or (lambda ops: PowerExecutor(ops, history=history)))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        task = asyncio.create_task(cache.run()) if background else None
+        loops = [asyncio.create_task(cache.run())] if background else []
+        if background and settings.schedules.rules:
+            loops.append(asyncio.create_task(Scheduler(settings, cache, actions, history).run()))
         yield
-        for running in [task, *app.state.tasks]:
-            if running is None:
-                continue
+        for running in [*loops, *actions.tasks]:
             running.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await running
@@ -50,8 +54,7 @@ def create_app(
         title="kube-power", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json"
     )
     app.state.settings, app.state.cache, app.state.history = settings, cache, history
-    app.state.executor = executor or (lambda ops: PowerExecutor(ops, history=history))
-    app.state.tasks = set()  # actions running in the background
+    app.state.actions = actions
     app.include_router(api.router)
     ui.mount(app)
     add_csrf_protection(app)

@@ -18,6 +18,10 @@
       <tr><th scope="row">{{ icon("cpu") }} CPU</th><td class="num">{{ r.cpuRequest | cpu }}</td><td class="num">{{ r.cpuLimit | cpu }}</td><td class="num">{{ r.cpuUsed | cpu }}</td><td class="num">{{ r.cpuPeak7d | cpu }}</td></tr>
     </tbody>
   </table>
+  {% if planned %}
+  <h3>{{ t("schedules.detail") }}</h3>
+  <ul class="history-list">{% for at, rule in planned %}<li><time datetime="{{ at }}">{{ at | when }}</time> {{ t("schedules.entry", action=t("action.%s" % rule.action), rule=rule.name) }}</li>{% endfor %}</ul>
+  {% endif %}
   {% set targets = steps | selectattr("target") | list %}
   {% if targets %}
   <h3>{{ t("detail.comes_back") if app.state == "off" else t("detail.goes_to_0") }}</h3>

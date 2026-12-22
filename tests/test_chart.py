@@ -25,7 +25,11 @@ FULL = {
         "apiKeys": [{"name": "homepage", "existingSecret": "homepage", "expires": "2027-06-30"}],
         "roles": {"lab-ops": {"permissions": ["power"], "clusters": ["lab"]}},
     },
-    "config": {"protected": ["authentik"], "operators": {"awx": {"namespaces": ["awx"], "blockIfPods": "ansible-awx-job-id"}}},
+    "config": {
+        "protected": ["authentik"],
+        "operators": {"awx": {"namespaces": ["awx"], "blockIfPods": "ansible-awx-job-id"}},
+        "schedules": {"rules": [{"name": "night", "action": "stop", "cron": "0 23 * * MON-FRI", "apps": ["immich"]}]},
+    },
     "clusters": [
         {
             "name": "lab",
@@ -134,6 +138,7 @@ def test_chart_config_roundtrip(tmp_path):
     assert settings.protected[:3] == ["argocd", "kube-power", "authentik"]
     assert settings.operators["awx"].block_if_pods == "ansible-awx-job-id"
     assert settings.timeouts.stop == 300 and settings.timeouts.start == 600
+    assert settings.schedules.timezone == "Europe/Paris" and settings.schedules.rules[0].cron == "0 23 * * MON-FRI"
     assert settings.clusters.secret_names == ["kp-kube-power-cluster-lab", "staging"]
     lab = settings.clusters.for_cluster("lab")
     assert lab.argocd.url == "https://argocd.lab" and lab.argocd.namespace == "argocd"

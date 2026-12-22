@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>kube-power · Turn Argo CD apps off and on to free your Kubernetes clusters</title>
-  <meta name="description" content="kube-power turns Argo CD applications off and on, by hand, to free CPU and memory on your Kubernetes clusters, without fighting Argo CD and without ever deleting data.">
+  <meta name="description" content="kube-power turns Argo CD applications off and on, by hand or on a schedule, to free CPU and memory on your Kubernetes clusters, without fighting Argo CD and without ever deleting data.">
   <meta name="theme-color" content="#0b1424">
   <link rel="icon" href="images/logo.svg" type="image/svg+xml">
   <link rel="canonical" href="https://arcanexus.github.io/kube-power/">
@@ -40,7 +40,7 @@
           <span class="dot"></span> <span data-release-text>Open source · Apache-2.0</span>
         </a>
         <h1>A switch for every Argo CD app<br><span>free the room, keep the data.</span></h1>
-        <p class="lead">kube-power turns the apps you do not need right now off, by hand, to free CPU and memory
+        <p class="lead">kube-power turns the apps you do not need right now off, by hand or on a schedule, to free CPU and memory
           on your clusters, and turns them back on in one click, exactly as they were. It pauses Argo CD's
           auto-sync instead of fighting it, and it never deletes anything.</p>
         <div class="cta">
@@ -97,6 +97,11 @@
             <p>Requests, limits, current use (RSS memory from Prometheus) and 7-day peaks per app, and a Nodes view showing the memory each app really uses on each node and what the ones that are off take back. Search as you type and filter by state to find the app to turn off. On phones, tablets and computers, in English and in French.</p>
           </article>
           <article class="card">
+            <svg><use href="icons.svg#i-schedule"/></svg>
+            <h3>Off at night, back in the morning</h3>
+            <p>Schedule rules in git, like a crontab with time zones, "first Friday" and "last day of the month". An app you turned off by hand stays off, and a running job delays the stop.</p>
+          </article>
+          <article class="card">
             <svg><use href="icons.svg#i-server"/></svg>
             <h3>All your clusters</h3>
             <p>The cluster it runs in and any cluster registered with a Secret, with their own Argo CD or a central one.</p>
@@ -120,6 +125,7 @@
           <button role="tab" aria-selected="false" data-shot="nodes">Nodes</button>
           <button role="tab" aria-selected="false" data-shot="detail">App details</button>
           <button role="tab" aria-selected="false" data-shot="confirm">Turn off</button>
+          <button role="tab" aria-selected="false" data-shot="schedules">Schedules</button>
           <button role="tab" aria-selected="false" data-shot="dark">Dark theme</button>
         </div>
         <figure class="shot tour-shot">

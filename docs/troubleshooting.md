@@ -37,6 +37,13 @@ HPA, which kube-power cannot stop cleanly.
 
 An operator recipe found a running job (`blockIfPods`): wait for it to end.
 
+## A schedule rule did nothing
+
+- The history says "skipped", with the reason: a job was running, or the cluster did not answer, for 30 minutes.
+- A start only turns on what a rule turned off: an app turned off by hand needs `force: true` in the rule.
+- The Schedules page shows the apps the rule acts on and its next runs; the log has a line starting with `schedule <rule>` when its
+  time comes. Without that line, check `timezone` and `paused` ([schedules](schedules.md)).
+
 ## A cluster is shown in red
 
 kube-power cannot reach it: the card says the error. Check the cluster Secret and that

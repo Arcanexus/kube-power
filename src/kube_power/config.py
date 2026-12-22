@@ -13,8 +13,10 @@ import re
 from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any, get_args, get_origin, get_type_hints
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
+from cronsim import CronSim, CronSimError
 
 DEFAULT_CONFIG_PATH = "/etc/kube-power/config.yaml"
 _DURATION_RE = re.compile(r"^(\d+)([smhd]?)$")
@@ -305,6 +307,31 @@ class AuthSettings:
 
 
 @dataclass
+class ScheduleRule:
+    """Turns apps off or on at given times (schedule.py)."""
+
+    name: str = ""
+    action: str = ""  # stop or start
+    # Five fields: minute, hour, day of the month, month, day of the week. Besides the usual syntax: names (MON-FRI),
+    # FRI#1 (the first Friday of the month), 5L (the last one), L (the last day of the month).
+    cron: str = ""
+    timezone: str = ""  # empty: schedules.timezone
+    # Which apps, by patterns (lab-*): a value of each list given must match, and at least one list is needed.
+    apps: list[str] = field(default_factory=list)
+    categories: list[str] = field(default_factory=list)
+    clusters: list[str] = field(default_factory=list)
+    # start only: also the apps someone turned off by hand, not only those a rule turned off.
+    force: bool = False
+    paused: bool = False
+
+
+@dataclass
+class SchedulesSettings:
+    timezone: str = "Europe/Paris"
+    rules: list[ScheduleRule] = field(default_factory=list)
+
+
+@dataclass
 class Settings:
     logs: LogsSettings = field(default_factory=LogsSettings)
     # Names of Applications that never get a switch, added to argocd and kube-power.
@@ -317,6 +344,8 @@ class Settings:
     timeouts: Timeouts = field(default_factory=Timeouts)
     # Actions kept in the kube-power-history ConfigMap.
     history_size: int = 100
+    # Stops and starts at given times.
+    schedules: SchedulesSettings = field(default_factory=SchedulesSettings)
     clusters: ClustersSettings = field(default_factory=ClustersSettings)
     auth: AuthSettings = field(default_factory=AuthSettings)
 
@@ -364,6 +393,7 @@ def load_settings(path: str | None = None) -> Settings:
     settings.protected_namespaces = list(dict.fromkeys([*argocd, *settings.protected_namespaces]))
     check_operators(settings.operators)
     check_limits(settings)
+    check_schedules(settings.schedules)
     check_auth(settings.auth)
     return settings
 
@@ -386,6 +416,43 @@ def check_limits(settings: Settings) -> None:
             raise ValueError(f"timeouts.{key}: expected a positive duration (5m, 600...)")
     if settings.history_size <= 0:
         raise ValueError("historySize: expected a positive number of actions")
+
+
+def _check_zone(key: str, name: object) -> None:
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, TypeError, OSError):
+        raise ValueError(f"{key} {name!r}: unknown time zone, expected a name such as Europe/Paris or UTC") from None
+
+
+def check_schedules(schedules: SchedulesSettings) -> None:
+    """Each rule has a name of its own, an action, a time that exists and something to act on."""
+    _check_zone("schedules.timezone", schedules.timezone)
+    names = [r.name for r in schedules.rules]
+    if not all(isinstance(n, str) and n for n in names) or len(set(names)) != len(names):
+        raise ValueError("schedules.rules: give each rule a name, and each name once")
+    for rule in schedules.rules:
+        key = f"schedules.rules {rule.name!r}"
+        if rule.action not in ("stop", "start"):
+            raise ValueError(f"{key}: action {rule.action!r}, expected stop or start")
+        if not isinstance(rule.cron, str) or len(rule.cron.split()) != 5:
+            raise ValueError(
+                f"{key}: cron {rule.cron!r}, expected five fields between quotes (minute hour day month weekday), "
+                'e.g. "0 23 * * MON-FRI"'
+            )
+        try:
+            next(CronSim(rule.cron, dt.datetime.now(dt.UTC)))
+        except CronSimError as exc:
+            raise ValueError(f"{key}: cron {rule.cron!r} is not a crontab expression: {exc}") from None
+        if rule.timezone:
+            _check_zone(f"{key}: timezone", rule.timezone)
+        targets = (rule.apps, rule.categories, rule.clusters)
+        if any(not isinstance(t, list) or not all(isinstance(v, str) for v in t) for t in targets):
+            raise ValueError(f"{key}: apps, categories and clusters are each a list of names ([immich, lab-*])")
+        if not any(targets):
+            raise ValueError(f'{key}: say which apps with apps, categories or clusters (apps: ["*"] for all of them)')
+        if rule.force and rule.action != "start":
+            raise ValueError(f"{key}: force is for a start (also turn on what someone turned off by hand)")
 
 
 def check_auth(auth: AuthSettings) -> None:

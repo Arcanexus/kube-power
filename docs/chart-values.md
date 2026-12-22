@@ -18,6 +18,8 @@ same thing.
 | `config.operators` | `{}` | Operator recipes by Application name, see [recipes](recipes.md) |
 | `config.timeouts.stop` / `.start` | `5m` / `10m` | Until the last pod is gone / until Healthy (and Synced, if it was at stop) |
 | `config.historySize` | `100` | Actions kept in the `kube-power-history` ConfigMap |
+| `config.schedules.timezone` | `Europe/Paris` | Time zone of the schedule rules |
+| `config.schedules.rules` | `[]` | Stops and starts at given times, see [schedules](schedules.md) |
 | `config.clusters.argocd.namespace` / `.url` | `argocd` / `""` | Where the Applications live, and the Argo CD UI each app links to |
 | `config.clusters.prometheus.url` | `""` | Prometheus of the used memory (RSS) and the 7-day peaks (empty: none, the used memory is metrics-server's) |
 | `clusters` | `[]` | Other clusters, as in kube-tower: `name` with `server` and `config` or `kubeconfig` (the chart creates the Secret), or `existingSecret` |

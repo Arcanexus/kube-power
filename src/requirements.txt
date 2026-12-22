@@ -6,4 +6,7 @@ jinja2==3.1.6
 httpx==0.29.0
 kubernetes==37.0.3
 PyYAML==6.0.5
+# schedules: crontab expressions, and the time zones the Alpine image does not have
+cronsim==2.9
+tzdata==2026.6
 prometheus-client==0.27.0

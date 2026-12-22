@@ -1,7 +1,7 @@
 <h1 align="center">kube-power</h1>
 
 <p align="center">
-  <strong>Turn Argo CD applications off and on, by hand, to free CPU and memory on your Kubernetes clusters, without ever deleting data.</strong>
+  <strong>Turn Argo CD applications off and on, by hand or on a schedule, to free CPU and memory on your Kubernetes clusters, without ever deleting data.</strong>
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 ![kube-power: apps as cards with a switch each](docs/images/cards.png)
 
-kube-power turns the Argo CD applications you do not need right now off, by hand, to free CPU and memory on
+kube-power turns the Argo CD applications you do not need right now off, by hand or on a schedule, to free CPU and memory on
 your clusters, and turns them back on in one click, exactly as they were. It pauses Argo CD's auto-sync
 instead of fighting its self-heal, and it never deletes anything.
 
@@ -32,6 +32,7 @@ instead of fighting its self-heal, and it never deletes anything.
 | 🔒 **Protected apps** | Argo CD, kube-power and the apps you list never get a switch; nor do apps with a DaemonSet or an HPA. |
 | ⚙ **Operators** | A recipe stops the operator first and refuses a stop while a job runs; databases start first. |
 | 📊 **What it frees** | Requests, limits, current use (RSS memory from Prometheus) and 7-day peaks per app; a Nodes view of the CPU load of each node and the memory each app really uses on it and what the ones that are off take back; point at an app to see what each node gains without it, or where it would fit (requests, limits, node selectors, affinities, taints). |
+| ⏰ **Schedules** | Rules in git, like a crontab with time zones, "first Friday" and "last day of the month", stop and start apps; the next runs are in the UI. |
 | 🔎 **Find it fast** | Search as you type by name, cluster, category or namespace, and filter by state (all, on, off). |
 | 📱 **Everywhere, in your language** | Phones, tablets and computers, light and dark, in English and in French. |
 | 🌐 **Several clusters** | Its own cluster and any cluster registered with a Secret, with their own Argo CD or a central one. |
@@ -64,7 +65,7 @@ depends on in `config.protected`, and if an app of apps manages your Application
 The [wiki](https://github.com/Arcanexus/kube-power/wiki) is generated from [docs/](docs/README.md):
 
 - [Quick start](docs/quick-start.md), [installation](docs/installation.md), [upgrading](docs/upgrading.md)
-- [Clusters](docs/clusters.md), [stop and start](docs/recipes.md), [authentication](docs/authentication.md), [roles](docs/rbac.md), [security](docs/security.md), [metrics](docs/metrics.md)
+- [Clusters](docs/clusters.md), [stop and start](docs/recipes.md), [schedules](docs/schedules.md), [authentication](docs/authentication.md), [roles](docs/rbac.md), [security](docs/security.md), [metrics](docs/metrics.md)
 - The [Cards](docs/ui-cards.md), [Table](docs/ui-table.md) and [Nodes](docs/ui-nodes.md) views
 - [Configuration](docs/configuration.md), [chart values](docs/chart-values.md), [API](docs/api.md), [permissions](docs/permissions.md)
 - [Troubleshooting](docs/troubleshooting.md), [development](docs/development.md)

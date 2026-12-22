@@ -15,7 +15,8 @@ dates in UTC (`2026-12-21T10:00:00Z`).
 | `POST /api/clusters/{cluster}/apps/{app}/stop` | Turn the app off: `202 {"state": "stopping"}`; the progress comes through the events |
 | `POST /api/clusters/{cluster}/apps/{app}/start` | Turn it back on: `202 {"state": "starting"}` |
 | `GET /api/events` | Live states, as [Server-Sent Events](#live-events) |
-| `GET /api/history?cluster=…&app=…&user=…` | The last actions (100 by default), newest first: `at`, `cluster`, `app`, `action`, `user`, `result`, `durationS` |
+| `GET /api/history?cluster=…&app=…&user=…` | The last actions (100 by default), newest first: `at`, `cluster`, `app`, `action`, `user`, `result`, `durationS`, `reason` (why a schedule rule gave up, with `result` `skipped`) |
+| `GET /api/schedules` | The [schedule rules](schedules.md) that act on an app you see: `name`, `action`, `cron`, `timezone`, `force`, `paused`, the `apps` (`cluster`, `name`) and the `next` three times |
 | `GET /healthz` | Liveness |
 | `GET /readyz` | 200 once every cluster had one successful list of its Applications, 503 before |
 | `GET /api/docs` | Interactive OpenAPI documentation |
