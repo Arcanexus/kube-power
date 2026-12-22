@@ -24,6 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from kube_power.auth import COOKIE, Authenticator, User
 from kube_power.config import PERMISSIONS
 from kube_power.oidc import OidcClient, OidcError, pkce
+from kube_power.web.i18n import t
 
 log = logging.getLogger(__name__)
 
@@ -193,12 +194,12 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         form = {k: v[0] for k, v in parse_qs((await request.body()).decode(errors="replace")).items()}
         name, password = form.get("username", "").strip(), form.get("password", "")
         if not auth.ready():
-            return login_page(request, "kube-power crée son Secret d'authentification : réessayez dans une minute.", 503, name)
+            return login_page(request, t("login.not_ready"), 503, name)
         user = auth.check_password(name, password)
         if user is None:
             log.warning("failed login for %r from %s", name, _client(request))
             await asyncio.sleep(FAILED_LOGIN_DELAY)
-            return login_page(request, "Nom d'utilisateur ou mot de passe incorrect.", 401, name)
+            return login_page(request, t("login.wrong"), 401, name)
         log.info("%s (%s) logged in from %s", user.name, user.role, _client(request))
         return logged_in(request, user, f"./{safe_next(form.get('next', ''))}")
 
@@ -221,13 +222,13 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         if oidc is None:
             return Response(status_code=404)
         if not auth.ready():
-            return login_page(request, "kube-power crée son Secret d'authentification : réessayez dans une minute.", 503)
+            return login_page(request, t("login.not_ready"), 503)
         state, nonce, (verifier, challenge) = secrets.token_urlsafe(24), secrets.token_urlsafe(24), pkce()
         try:
             url = await oidc.authorization_url(state, nonce, challenge)
         except OidcError as exc:
             log.warning("SSO login not started: %s", exc)
-            return login_page(request, f"Authentification unique indisponible : {exc}", 502)
+            return login_page(request, t("login.sso_down", error=exc), 502)
         payload = {"st": state, "n": nonce, "v": verifier, "x": safe_next(request.query_params.get("next", ""))}
         response = RedirectResponse(url, status_code=303)
         response.set_cookie(
@@ -255,7 +256,7 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
             user = await oidc.user(params.get("code", ""), flow["v"], flow["n"])
         except OidcError as exc:
             log.warning("SSO login failed from %s: %s", _client(request), exc)
-            response = login_page(request, f"Échec de l'authentification unique : {exc}", 401)
+            response = login_page(request, t("login.sso_failed", error=exc), 401)
         else:
             log.info("%s (%s) logged in with %s from %s", user.name, user.role, settings.oidc.name, _client(request))
             response = logged_in(request, user, f"../{flow.get('x', '')}")  # from auth/callback to the root

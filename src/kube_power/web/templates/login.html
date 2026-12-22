@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{ lang() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <script>try { const theme = localStorage.getItem("kp-theme"); if (theme) document.documentElement.dataset.theme = theme; } catch (e) {}</script>
-  <title>kube-power · connexion</title>
+  <title>kube-power · {{ t("login.title") | lower }}</title>
   {% set up = "../" if request.url.path.startswith("/auth/") else "" %}
   <link rel="icon" type="image/svg+xml" href="{{ up }}{{ asset("favicon.svg") }}">
   <link rel="stylesheet" href="{{ up }}{{ asset("kube-power.css") }}">
@@ -13,23 +13,23 @@
   <main class="login">
     <div class="login-brand"><img src="{{ up }}{{ asset("logo.svg") }}" alt="" width="48" height="48"><span>kube-power</span></div>
     <article>
-      <h1 class="visually-hidden">Connexion</h1>
+      <h1 class="visually-hidden">{{ t("login.title") }}</h1>
       {% if sso %}
-      <a role="button" class="button sso" href="{{ up }}auth/login{% if next %}?next={{ next | urlencode }}{% endif %}">Se connecter avec {{ sso }}</a>
+      <a role="button" class="button sso" href="{{ up }}auth/login{% if next %}?next={{ next | urlencode }}{% endif %}">{{ t("login.sso", provider=sso) }}</a>
       {% if error and not local_accounts %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
-      {% if local_accounts %}<p class="login-or"><small>ou avec un compte local</small></p>{% endif %}
+      {% if local_accounts %}<p class="login-or"><small>{{ t("login.or") }}</small></p>{% endif %}
       {% endif %}
       {% if local_accounts %}
       <form method="post" action="{{ up }}login">
         <input type="hidden" name="next" value="{{ next }}">
-        <label>Nom d'utilisateur <input name="username" value="{{ name }}" autocomplete="username" required {% if not name %}autofocus{% endif %}></label>
-        <label>Mot de passe <input name="password" type="password" autocomplete="current-password" required {% if name %}autofocus{% endif %}></label>
+        <label>{{ t("login.username") }} <input name="username" value="{{ name }}" autocomplete="username" required {% if not name %}autofocus{% endif %}></label>
+        <label>{{ t("login.password") }} <input name="password" type="password" autocomplete="current-password" required {% if name %}autofocus{% endif %}></label>
         {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
-        <button type="submit" class="button{% if sso %} outline{% endif %}" {% if not ready %}title="En attente du Secret d'authentification"{% endif %}>Se connecter</button>
+        <button type="submit" class="button{% if sso %} outline{% endif %}" {% if not ready %}title="{{ t("login.waiting") }}"{% endif %}>{{ t("page.login") }}</button>
       </form>
       {% endif %}
     </article>
-    {% if local_accounts %}<p class="login-help"><small>Le mot de passe du compte <code>admin</code> est dans la clé <code>admin.password</code> du Secret <code>kube-power-auth</code>, voir la <a href="https://github.com/Arcanexus/kube-power/wiki/Authentication" target="_blank" rel="noopener">documentation</a>.</small></p>{% endif %}
+    {% if local_accounts %}<p class="login-help"><small>{{ t("login.help_html") | safe }}</small></p>{% endif %}
   </main>
 </body>
 </html>

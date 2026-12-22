@@ -1,25 +1,22 @@
-{% extends "base.html" %}{% from "_macros.html" import filters %}{% set title = "cartes" %}
+{% extends "base.html" %}{% from "_macros.html" import toolbar %}{% set title = t("view.cards") %}
 {% block content %}
-<div class="toolbar">
-  <h1>Applications</h1>
-  <div class="filters" role="group" aria-label="Filtres">{{ filters() }}</div>
+{% call toolbar(t("apps.title"), listed) %}
   <form method="get" action="cards" class="group-by">
     {% if cluster %}<input type="hidden" name="cluster" value="{{ cluster }}">{% endif %}
-    <label for="group">Grouper par</label>
+    <label for="group">{{ t("apps.group_by") }}</label>
     <select id="group" name="group" data-autosubmit>
-      {% for key, label in group_names.items() %}<option value="{{ key }}" {% if key == group %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      {% for key in group_names %}<option value="{{ key }}" {% if key == group %}selected{% endif %}>{{ t("group.%s" % key) }}</option>{% endfor %}
     </select>
   </form>
-  <p class="filter-count" data-filter-count role="status"></p>
-</div>
+{% endcall %}
 {% for name, apps in groups %}
 <section class="group" aria-labelledby="group-{{ loop.index }}">
-  <h2 id="group-{{ loop.index }}">{{ name }} <small>{{ apps | length }}</small></h2>
+  <h2 id="group-{{ loop.index }}">{{ name or t("group.none") }} <small>{{ apps | length }}</small></h2>
   <div class="cards">
     {% for app in apps %}{% include "_app_card.html" %}{% endfor %}
   </div>
 </section>
 {% else %}
-<p class="empty">Aucune application Argo CD sur {{ cluster or "ces clusters" }}.</p>
+<p class="empty">{{ t("apps.none", cluster=cluster or t("apps.these_clusters")) }}</p>
 {% endfor %}
 {% endblock %}

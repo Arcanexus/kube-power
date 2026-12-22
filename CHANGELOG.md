@@ -11,8 +11,19 @@ and the chart).
 
 ### Added
 
-- Cards and Table views: a search field that filters while typing (name, cluster, category, namespaces) and, in
-  the Cards view too, a filter by state; both are kept from one view to the other in the browser tab.
+- UI in English and in French: the browser's language, or the one chosen in the user menu; numbers, units and dates
+  follow it. A new language is one file in `src/kube_power/web/locales/`.
+- Nodes view: the apps that are off are listed under the nodes of their cluster with their switch, what they free and
+  a bar at the scale of the largest node; the blocks show the state of their app; the memory free on each node; the bars
+  are refreshed live.
+- A search field in the three views that filters while typing (name, cluster, category, namespaces) and an
+  All / On / Off filter with live counts and the memory freed; both are kept from one view to the other in the
+  browser tab.
+- An app that is off says what it frees, and its link is greyed; an app in error is filled in red.
+- Everything lines up from one card or row to the next: fixed places and columns, cards of the same height.
+- Phones and tablets: the table is a list on phones, hides its least useful columns on tablets, and the header no
+  longer overflows at 768 px.
+- The theme and the language are chosen directly in the user menu; "read only" is said once, above the apps.
 - A red border on the card of an app that is off.
 - Dark theme: the card of an app that is off is dark too, its name was unreadable.
 - Table view: the links to Argo CD and to the app come first in the actions, aligned from row to row.
@@ -55,10 +66,10 @@ and the chart).
   every 15 s), all filtered by the clusters of the user's roles; each app links to its page in Argo CD.
   An app whose action runs shows `stopping` or `starting` at once, and an interrupted one says which
   action Retry replays. Docs: `docs/api.md`, `docs/authentication.md`, `docs/rbac.md`.
-- Web UI in French, without a framework: views Cards (default), Table and Nodes kept in the URL and the
+- Web UI without a framework: views Cards (default), Table and Nodes kept in the URL and the
   browser, cluster selector, live states over SSE with a live indicator and reconnection, counts refreshed
-  every 30 s and updated in place, a switch per app with a stop confirmation naming the app, a lock for
-  protected apps, a detail panel, the history, light and dark themes, a bottom tab bar on phones, icons
+  every 30 s and updated in place, a switch per app, a stop being confirmed on the
+  switch itself with a second click, a lock for protected apps, a detail panel, the history, light and dark themes, a bottom tab bar on phones, icons
   with labels, 44 px targets and reduced motion. Screenshots in `docs/images/` from
   `.github/scripts/screenshots.py` (demo data, no cluster needed). Docs: `docs/ui-cards.md`,
   `docs/ui-table.md`, `docs/ui-nodes.md`.

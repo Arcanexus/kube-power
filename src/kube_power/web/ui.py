@@ -1,6 +1,6 @@
-"""The pages: Cards (default), Table and Nodes views of the same apps, the history, the detail panel and the stop
-confirmation. Rendered on the server for the first paint, then kept live by kube-power.js (SSE + refetch).
-The UI is in French; the API and the logs stay in English."""
+"""The pages: Cards (default), Table and Nodes views of the same apps, the history and the detail
+panel. Rendered on the server for the first paint, then kept live by kube-power.js (SSE + refetch).
+Its texts are in locales/ (i18n.py); the API and the logs stay in English."""
 
 from __future__ import annotations
 
@@ -13,21 +13,14 @@ from fastapi.staticfiles import StaticFiles
 
 from kube_power.model import AppState
 from kube_power.web import api, login
+from kube_power.web.i18n import COOKIE as LANG_COOKIE
+from kube_power.web.i18n import LOCALES, t
 from kube_power.web.templating import STATIC, templates
 
 VIEWS = ("cards", "table", "nodes")
-VIEW_LABELS = {"cards": ("Cartes", "grid"), "table": ("Tableau", "list"), "nodes": ("Nœuds", "bars")}
-GROUPS = {"category": "catégorie", "namespace": "namespace", "cluster": "cluster"}
-NO_CATEGORY = "Sans catégorie"
-# Each state has a word and a shape (icon), never only a colour.
-STATE_WORDS = {
-    "on": "allumée",
-    "stopping": "extinction…",
-    "off": "éteinte",
-    "starting": "démarrage…",
-    "error": "erreur",
-    "interrupted": "interrompue",
-}
+VIEW_ICONS = {"cards": "grid", "table": "list", "nodes": "bars"}
+GROUPS = ("category", "namespace", "cluster")
+# Each state has a word (state.* in locales/) and a shape (icon), never only a colour.
 STATE_ICONS = {
     "on": "ok",
     "stopping": "loader",
@@ -36,47 +29,19 @@ STATE_ICONS = {
     "error": "error",
     "interrupted": "warning",
 }
-ACTION_WORDS = {"stop": "extinction", "start": "démarrage"}
-READONLY = "lecture seule"
 
 
-def _number(value: float, decimals: int) -> str:
-    text = f"{value:.{decimals}f}".rstrip("0").rstrip(".")
-    return text.replace(".", ",")
-
-
-def mem(value: int | float | None) -> str:
-    """Bytes in French binary units: 2 Gio, 1,5 Gio, 512 Mio."""
-    if value is None:
-        return "–"
-    if value >= 1024**3:
-        return f"{_number(value / 1024**3, 1)} Gio"
-    return f"{_number(value / 1024**2, 0) or '0'} Mio"
-
-
-def cpu(value: float | None) -> str:
-    if value is None:
-        return "–"
-    return f"{_number(value, 2) or '0'} CPU"
-
-
-def when(value: str) -> str:
-    """2026-12-21T10:00:00Z → 21/12/2026 10:00 UTC (kube-power.js shows it in the browser's time zone)."""
-    if len(value) < 16:
-        return value
-    return f"{value[8:10]}/{value[5:7]}/{value[:4]} {value[11:16]} UTC"
+def state_word(state: str) -> str:
+    return t(f"state.{state}") if state in STATE_ICONS else state
 
 
 templates.env.globals.update(
-    STATE_WORDS=STATE_WORDS,
+    state_word=state_word,
     STATE_ICONS=STATE_ICONS,
-    ACTION_WORDS=ACTION_WORDS,
-    READONLY=READONLY,
-    VIEW_LABELS=VIEW_LABELS,
+    VIEW_ICONS=VIEW_ICONS,
     can=login.can,
     current_user=login.current_user,
 )
-templates.env.filters.update(mem=mem, cpu=cpu, when=when)
 
 
 class CachedStaticFiles(StaticFiles):
@@ -115,6 +80,7 @@ def _page(request: Request, template: str, view: str, cluster: str | None, **con
         visible_clusters=sorted(c for c in cache.clusters() if login.sees(c)),
         query=_query(cluster=cluster),
         login_enabled=login.current.get()[0],
+        chosen_lang=chosen if (chosen := request.cookies.get(LANG_COOKIE, "")) in LOCALES else "auto",
     )
     return templates.TemplateResponse(request, template, context)
 
@@ -127,9 +93,9 @@ def _grouped(apps: list[dict], group: str) -> list[tuple[str, list[dict]]]:
         elif group == "namespace":
             key = ", ".join(app["namespaces"]) or app["namespace"]
         else:
-            key = app["category"] or NO_CATEGORY
+            key = app["category"]
         groups.setdefault(key, []).append(app)
-    return sorted(groups.items(), key=lambda kv: (kv[0] == NO_CATEGORY, kv[0].lower()))
+    return sorted(groups.items(), key=lambda kv: (not kv[0], kv[0].lower()))
 
 
 def mount(app: FastAPI) -> None:
@@ -145,22 +111,37 @@ def mount(app: FastAPI) -> None:
     async def cards(request: Request, cluster: str = "", group: str = "category") -> HTMLResponse:
         group = group if group in GROUPS else "category"
         apps = _apps(request, _clusters(request, cluster))
-        return _page(request, "cards.html", "cards", cluster, groups=_grouped(apps, group), group=group, group_names=GROUPS)
+        return _page(
+            request, "cards.html", "cards", cluster, groups=_grouped(apps, group), group=group, group_names=GROUPS, listed=apps
+        )
 
     @app.get("/table", include_in_schema=False)
     async def table(request: Request, cluster: str = "") -> HTMLResponse:
         apps = sorted(_apps(request, _clusters(request, cluster)), key=lambda a: -a["resources"]["memRequest"])
         namespaces = sorted({n for a in apps for n in a["namespaces"]})
-        return _page(request, "table.html", "table", cluster, apps=apps, namespaces=namespaces)
+        return _page(request, "table.html", "table", cluster, apps=apps, namespaces=namespaces, listed=apps)
 
     @app.get("/nodes", include_in_schema=False)
     async def nodes(request: Request, cluster: str = "") -> HTMLResponse:
         cache = api._cache(request)
+        names = _clusters(request, cluster)
+        listed = _apps(request, names)
         shown = []
-        for name in _clusters(request, cluster):
+        for name in names:
             reachable, error = cache.reachable(name)
-            shown.append({"name": name, "reachable": reachable, "error": error, "nodes": cache.node_usage(name)})
-        return _page(request, "nodes.html", "nodes", cluster, clusters=shown)
+            nodes_, apps = cache.node_usage(name), [a for a in listed if a["cluster"] == name]
+            shown.append(
+                {
+                    "name": name,
+                    "reachable": reachable,
+                    "error": error,
+                    "nodes": nodes_,
+                    "apps": apps,
+                    "by_name": {a["name"]: a for a in apps},
+                    "largest": max((n.mem_alloc for n in nodes_), default=0),
+                }
+            )
+        return _page(request, "nodes.html", "nodes", cluster, clusters=shown, listed=listed)
 
     @app.get("/history", include_in_schema=False)
     async def history(request: Request, cluster: str = "", app: str = "", user: str = "") -> HTMLResponse:
@@ -185,11 +166,3 @@ def mount(app: FastAPI) -> None:
         pods = api._cache(request).pods(cluster, name)
         context = {"app": data, "steps": steps, "blockers": blockers, "pods": pods, "entries": entries[:10]}
         return templates.TemplateResponse(request, "_app_detail.html", context)
-
-    @app.get("/apps/{cluster}/{name}/confirm", include_in_schema=False)
-    async def confirm(request: Request, cluster: str, name: str) -> HTMLResponse:
-        found, data = _found(request, cluster, name)
-        steps, blockers = await api._plan(request, found, "stop")
-        if not login.can("power"):
-            blockers = [*blockers, READONLY]
-        return templates.TemplateResponse(request, "_confirm.html", {"app": data, "steps": steps, "blockers": blockers})

@@ -189,7 +189,7 @@ def _app(tmp_path, **auth):
     settings.auth.secret_dir = str(tmp_path)
     for key, value in auth.items():
         setattr(settings.auth, key, value)
-    return TestClient(make_app(settings), base_url="https://kt.example.com")
+    return TestClient(make_app(settings), base_url="https://kt.example.com", headers={"Accept-Language": "fr"})
 
 
 def test_sso_flow(idp, tmp_path, caplog):
@@ -285,7 +285,7 @@ def test_no_sso_routes_without_issuer(tmp_path):
     (tmp_path / "session.key").write_text("k")
     settings = Settings()
     settings.auth = AuthSettings(enabled=True, secret_dir=str(tmp_path))
-    c = TestClient(make_app(settings))
+    c = TestClient(make_app(settings), headers={"Accept-Language": "fr"})
     assert c.get("/auth/login").status_code == 404 and c.get("/auth/callback").status_code == 404
     assert "Se connecter avec" not in c.get("/login").text
 

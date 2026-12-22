@@ -7,6 +7,7 @@ from kube_power.auth import Authenticator
 from kube_power.config import Settings
 from kube_power.web.csrf import add_csrf_protection
 from kube_power.web.dex import add_dex_proxy
+from kube_power.web.i18n import add_language
 from kube_power.web.login import add_login, current_user, sees
 
 
@@ -51,8 +52,10 @@ def make_app(settings: Settings) -> FastAPI:
         add_login(app, Authenticator(settings.auth))
         if settings.auth.dex_url:
             add_dex_proxy(app, settings.auth.dex_url, settings.auth.oidc.issuer)
+    add_language(app)
     return app
 
 
 def client(settings: Settings, **kwargs) -> TestClient:
+    kwargs.setdefault("headers", {"Accept-Language": "fr"})
     return TestClient(make_app(settings), **kwargs)

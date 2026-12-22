@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi.templating import Jinja2Templates
 
 from kube_power import __version__
+from kube_power.web import i18n
 
 HERE = Path(__file__).parent
 STATIC = HERE / "static"
@@ -24,4 +25,12 @@ def _static_version() -> str:
 STATIC_VERSION = _static_version()
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["version"] = __version__
+templates.env.globals.update(
+    t=i18n.t,
+    tn=i18n.tn,
+    lang=i18n.current.get,
+    languages=i18n.languages,
+    script_texts=i18n.script_texts,
+)
+templates.env.filters.update(mem=i18n.mem, cpu=i18n.cpu, when=i18n.when)
 templates.env.globals["asset"] = lambda name: f"static/{name}?v={STATIC_VERSION}"

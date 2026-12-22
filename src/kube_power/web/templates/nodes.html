@@ -1,26 +1,44 @@
-{% extends "base.html" %}{% from "_macros.html" import icon %}{% set title = "nœuds" %}
+{% extends "base.html" %}{% from "_macros.html" import icon, state, switch, frees, search_text, toolbar %}{% set title = t("view.nodes") %}
 {% block content %}
-<div class="toolbar"><h1>Nœuds</h1><p class="hint">Mémoire réservée sur chaque nœud, par application. Cliquer un bloc ouvre l'application.</p></div>
+{{ toolbar(t("view.nodes"), listed) }}
+<p class="hint">{{ t("nodes.hint") }}</p>
 {% for c in clusters %}
 <section class="cluster" aria-labelledby="cluster-{{ loop.index }}">
   <h2 id="cluster-{{ loop.index }}">{{ icon("server") }} {{ c.name }}</h2>
-  {% if not c.reachable %}<p class="notice notice-error">{{ icon("error") }} Injoignable : {{ c.error }}</p>{% endif %}
+  {% if not c.reachable %}<p class="notice notice-error">{{ icon("error") }} {{ t("nodes.unreachable", error=c.error) }}</p>{% endif %}
+  <div class="node-list">
   {% for node in c.nodes %}
   <div class="node{% if node.loaded %} loaded{% endif %}">
-    <p class="node-head"><strong>{{ node.name }}</strong>{% if node.pool %} <small>{{ node.pool }}</small>{% endif %}
-      <span class="node-figures">{{ node.mem_req | mem }} / {{ node.mem_alloc | mem }} · {{ node.cpu_req | cpu }} / {{ node.cpu_alloc | cpu }}</span>
-      {% if node.loaded %}<span class="badge badge-warn">{{ icon("warning") }} chargé</span>{% endif %}</p>
-    <div class="bar" role="group" aria-label="Mémoire réservée sur {{ node.name }} : {{ (node.mem_ratio * 100) | round | int }} %">
+    <p class="node-head"><span class="node-name" title="{{ node.name }}"><strong>{{ node.name }}</strong>{% if node.pool %} <small>{{ node.pool }}</small>{% endif %}</span>
+      <span class="node-figures"><span>{{ node.mem_req | mem }} / {{ node.mem_alloc | mem }}</span><span class="node-cpu">{{ node.cpu_req | cpu }} / {{ node.cpu_alloc | cpu }}</span>{% if node.loaded %}<span class="badge badge-warn">{{ icon("warning") }} {{ t("nodes.loaded") }}</span>{% endif %}</span>
+      <span class="node-free">{{ t("nodes.free", mem=[node.mem_alloc - node.mem_req, 0] | max | mem) }}</span></p>
+    <div class="bar" role="group" aria-label="{{ t("nodes.bar", node=node.name, percent=(node.mem_ratio * 100) | round | int) }}">
       {% for app_name, req in node.blocks %}{% set width = (req / node.mem_alloc * 100) if node.mem_alloc else 0 %}
-      {% if app_name == "other" %}
-      <span class="block other" style="width: {{ width }}%" title="Autres pods : {{ req | mem }}"></span>
+      {% set app = c.by_name.get(app_name) %}
+      {% if not app %}
+      <span class="block other" style="width: calc({{ width }}% - 2px)" title="{{ t("nodes.other", mem=req | mem) }}"></span>
       {% else %}
-      <button type="button" class="block" style="width: {{ width }}%" data-app="{{ c.name }}/{{ app_name }}" data-detail aria-label="{{ app_name }} : {{ req | mem }}" title="{{ app_name }} : {{ req | mem }}"><span>{{ app_name }}</span></button>
+      {% set label = t("nodes.block", app=app_name, state=state_word(app.state), mem=req | mem) %}
+      <button type="button" class="block" style="width: calc({{ width }}% - 2px)" data-app="{{ c.name }}/{{ app_name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}" data-block-mem="{{ req }}" data-detail aria-label="{{ label }}" title="{{ label }}"><span class="block-in">{{ icon("lock" if app.kind == "protected" and app.state == "on" else STATE_ICONS[app.state], "state-icon") }}<span>{{ app_name }}</span></span></button>
       {% endif %}
       {% endfor %}
     </div>
   </div>
-  {% else %}<p class="empty">Aucun nœud lu pour l'instant.</p>{% endfor %}
+  {% else %}<p class="empty">{{ t("nodes.none") }}</p>{% endfor %}
+  </div>
+  {# every app has its row, the style sheet shows the ones that are off: they come and go with the live states #}
+  <div class="off-apps">
+    <h3>{{ t("nodes.off_on", cluster=c.name) }}</h3>
+    <ul>
+      {% for app in c.apps %}{% set mem_req = app.resources.memRequest %}
+      <li class="off-row" data-app="{{ app.cluster }}/{{ app.name }}" data-state="{{ app.state }}" data-kind="{{ app.kind }}" data-mem="{{ mem_req }}" data-search="{{ search_text(app) }}">
+        <button type="button" class="app-name" data-detail aria-label="{{ t("app.details", app=app.name) }}" title="{{ app.name }}">{{ app.name }}</button>
+        {{ state(app) }}{{ frees(app) }}{{ switch(app) }}
+        <div class="ghost-track" title="{{ t("nodes.scale", mem=mem_req | mem) }}"><div class="ghost" style="width: {{ ([mem_req / c.largest, 1] | min * 100) | round(2) if c.largest else 0.0 }}%"></div></div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
 </section>
 {% endfor %}
 {% endblock %}

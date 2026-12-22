@@ -33,6 +33,16 @@ CHROMIUM=/path/to/chromium python .github/scripts/screenshots.py cards detail
 python .github/scripts/screenshots.py --serve   # the demo UI on http://127.0.0.1:8765
 ```
 
+They are in English, with every state in the demo data.
+
+## Languages
+
+The texts of the UI are in `src/kube_power/web/locales/`, one JSON file per language. To add a language, copy
+`en.json` to its code (`de.json`), translate the values and keep the `{fields}`: it appears in the user menu, no
+code to change. Templates and Python call `t("key", field=…)`, `kube-power.js` the same for the prefixes listed in
+`i18n.py`; `tn` chooses between `_one` and `_other`. `tests/test_i18n.py` checks that every language has the same
+keys and fields, and that every text used exists.
+
 ## End-to-end test
 
 `tests/e2e/run.sh` runs on a kind cluster with the image loaded as `kube-power:e2e`

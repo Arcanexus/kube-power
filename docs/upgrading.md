@@ -10,7 +10,7 @@ helm upgrade kube-power oci://ghcr.io/arcanexus/charts/kube-power -n kube-power 
 Read the [changelog](../CHANGELOG.md) of every version between yours and the new one first.
 
 The chart uses the `Recreate` strategy: the old pod stops before the new one starts. An action running at
-that moment is left `interrupted`; open the app and click **Reprendre** to finish it. Nothing is lost: the
+that moment is left `interrupted`; open the app and click **Resume** to finish it. Nothing is lost: the
 saved replicas stay on the workloads until the app is back on.
 
 Apps that are off stay off across an upgrade: their state is on their Application, not in kube-power.

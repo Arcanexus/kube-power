@@ -27,7 +27,7 @@ def _auth(tmp_path) -> AuthSettings:
 def _client(tmp_path):
     settings = Settings()
     settings.auth = _auth(tmp_path)
-    return TestClient(make_app(settings), base_url="https://kt.example.com")
+    return TestClient(make_app(settings), base_url="https://kt.example.com", headers={"Accept-Language": "fr"})
 
 
 def test_settings_and_secret():

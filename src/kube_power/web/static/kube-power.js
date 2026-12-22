@@ -1,8 +1,7 @@
-// kube-power: live states (SSE), counts refreshed every 30 s, switches, confirmation, detail panel, table sort and
-// filters, theme and remembered view. No framework, no build step. Links are relative: the UI works under a sub-path.
+// kube-power: live states (SSE), counts refreshed every 30 s, switches and their confirmation, detail panel, table sort and
+// filters, theme, language and remembered view. No framework, no build step. Links are relative: the UI works under a sub-path.
 (() => {
   "use strict";
-  const STATE_WORDS = { on: "allumée", stopping: "extinction…", off: "éteinte", starting: "démarrage…", error: "erreur", interrupted: "interrompue" };
   const STATE_ICONS = { on: "ok", stopping: "loader", off: "power-off", starting: "loader", error: "error", interrupted: "warning" };
   const REFRESH = 30000;
   const VIEWS = ["cards", "table", "nodes"];
@@ -10,14 +9,29 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const sprite = () => { const use = $("svg use"); return use ? use.getAttribute("href").split("#")[0] : "static/icons.svg"; };
 
+  // The texts of the page's language (locales/*.json), with their {fields}.
+  const LANG = document.documentElement.lang;
+  const TEXTS = JSON.parse($("#texts").textContent);
+  const t = (key, values = {}) => TEXTS[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
+  const stateWord = (state) => TEXTS["state." + state] || state;
+
   function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { return null; } }
 
   // --- theme (auto, light, dark) ------------------------------------------------------------------
-  function cycleTheme() {
-    const order = [undefined, "light", "dark"];
-    const next = order[(order.indexOf(document.documentElement.dataset.theme) + 1) % order.length];
-    if (next) { document.documentElement.dataset.theme = next; store("kp-theme", next); }
+  function showTheme() {
+    const theme = document.documentElement.dataset.theme || "auto";
+    $$("[data-theme-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeChoice === theme)));
+  }
+  function setTheme(theme) {
+    if (theme !== "auto") { document.documentElement.dataset.theme = theme; store("kp-theme", theme); }
     else { delete document.documentElement.dataset.theme; try { localStorage.removeItem("kp-theme"); } catch (e) { /* private mode */ } }
+    showTheme();
+  }
+
+  // --- language: a cookie read by the server; "auto" removes it, the browser's language is back ----
+  function setLanguage(lang) {
+    document.cookie = `kube_power_lang=${lang === "auto" ? "" : lang}; path=/; SameSite=Lax; max-age=${lang === "auto" ? 0 : 31536000}`;
+    location.reload();
   }
 
   // --- announcements and errors ------------------------------------------------------------------
@@ -30,39 +44,69 @@
   }
 
   // --- in-place updates (never re-sorted while visible) ------------------------------------------
+  const number = (v, d) => { const text = v.toFixed(d); return (text.includes(".") ? text.replace(/\.?0+$/, "") : text).replace(".", t("format.decimal")); };
   function mem(value) {
     if (value === null || value === undefined) return "–";
-    const fmt = (v, d) => v.toFixed(d).replace(/\.?0+$/, "").replace(".", ",") || "0";
-    return value >= 1024 ** 3 ? fmt(value / 1024 ** 3, 1) + " Gio" : fmt(value / 1024 ** 2, 0) + " Mio";
+    return value >= 1024 ** 3 ? number(value / 1024 ** 3, 1) + " " + t("unit.gib") : number(value / 1024 ** 2, 0) + " " + t("unit.mib");
   }
-  function cpu(value) { return value === null || value === undefined ? "–" : (value.toFixed(2).replace(/\.?0+$/, "").replace(".", ",") || "0") + " CPU"; }
+  function cpu(value) { return value === null || value === undefined ? "–" : number(value, 2) + " CPU"; }
+
+  // The line of a card that says who turned the app off and when, or the error.
+  function setSub(element, app) {
+    const sub = $("[data-sub]", element); if (!sub || app.by === undefined) return;
+    sub.textContent = app.error || (app.by && app.state !== "on" ? t("app.by", { user: app.by }) : "");
+    sub.title = app.error || "";
+    if (!app.error && sub.textContent && app.at) {
+      const time = document.createElement("time"); time.setAttribute("datetime", app.at);
+      sub.append(", ", time); localTimes(sub);
+    }
+  }
 
   function setState(element, app) {
     const state = app.state, name = app.app || app.name;
+    if (armed && element.contains(armed.button) && element.dataset.state !== state) disarm();
     element.dataset.state = state;
     $$("[data-state-label]", element).forEach((label) => {
       label.className = "state state-" + state;
       const use = $("use", label); if (use) use.setAttribute("href", sprite() + "#i-" + STATE_ICONS[state]);
-      const word = $(".state-word", label); if (word) word.textContent = STATE_WORDS[state];
+      const word = $(".state-word", label); if (word) word.textContent = stateWord(state);
     });
     $$("[role=switch]", element).forEach((button) => {
-      const on = state !== "off", verb = on ? "Éteindre" : "Allumer";
+      const on = state !== "off", label = on ? t("switch.stop", { app: name }) : t("switch.start", { app: name });
       button.setAttribute("aria-checked", String(on));
       button.dataset.action = on ? "stop" : "start";
-      if (button.title !== "lecture seule") {
-        button.setAttribute("aria-label", verb + " " + name);
+      if (!button.hasAttribute("data-readonly")) {
+        button.setAttribute("aria-label", label);
         const busy = state === "stopping" || state === "starting";
-        button.disabled = busy; button.title = busy ? "Une action est en cours" : verb + " " + name;
+        button.disabled = busy; button.title = busy ? t("switch.busy") : label;
       }
     });
+    setSub(element, app);
+  }
+
+  // The blocks of an app in the bars of the nodes: its state now, its size with the next refresh.
+  function setBlock(block, app) {
+    block.dataset.state = app.state;
+    const locked = block.dataset.kind === "protected" && app.state === "on";
+    $("use", block).setAttribute("href", sprite() + "#i-" + (locked ? "lock" : STATE_ICONS[app.state]));
+    const label = t("nodes.block", { app: app.app || app.name, state: stateWord(app.state), mem: mem(Number(block.dataset.blockMem)) });
+    block.setAttribute("aria-label", label); block.title = label;
+  }
+  function setStates(key, app) {
+    const elements = elementsOf(key);
+    elements.forEach((element) => setState(element, app));
+    $$(`.block[data-app="${CSS.escape(key)}"]`).forEach((block) => setBlock(block, app));
     applyFilters();
+    return elements.length > 0;
   }
 
   function setCounts(element, app) {
     const r = app.resources;
-    const fields = { memRequest: mem(r.memRequest), cpuRequest: cpu(r.cpuRequest), pods: r.podsReady + "/" + r.podsExpected, jobsRunning: String(r.jobsRunning) };
+    const fields = { memRequest: mem(r.memRequest), cpuRequest: cpu(r.cpuRequest), pods: r.podsReady + "/" + r.podsExpected, jobsRunning: String(r.jobsRunning),
+      frees: t("app.frees", { mem: mem(r.memRequest), cpu: cpu(r.cpuRequest) }), freesMem: t("app.frees_mem", { mem: mem(r.memRequest) }) };
     Object.entries(fields).forEach(([key, text]) => $$(`[data-field="${key}"]`, element).forEach((f) => { f.textContent = text; }));
     const jobs = $("[data-chip=jobs]", element); if (jobs) jobs.hidden = !r.jobsRunning;
+    if (element.dataset.mem !== undefined) element.dataset.mem = r.memRequest;
   }
 
   function elementsOf(key) { return $$(`[data-app="${CSS.escape(key)}"]`).filter((e) => !e.classList.contains("block")); }
@@ -73,12 +117,27 @@
       const response = await fetch("api/apps", { headers: { Accept: "application/json" } });
       if (!response.ok) return;
       for (const app of await response.json()) {
-        for (const element of elementsOf(app.cluster + "/" + app.name)) {
-          if (element.dataset.state !== app.state) setState(element, app);
+        const key = app.cluster + "/" + app.name;
+        for (const element of elementsOf(key)) {
+          if (element.dataset.state !== app.state) setStates(key, app); else setSub(element, app);
           setCounts(element, app);
         }
       }
+      if (document.body.dataset.view === "nodes") await refreshBars();
+      applyFilters();
     } catch (e) { /* offline: the live indicator says so */ }
+  }
+  // The bars are drawn by the server: take them again from the page, and keep the focus where it was.
+  async function refreshBars() {
+    const response = await fetch(location.href, { headers: { Accept: "text/html" } });
+    if (!response.ok) return;
+    const fresh = $$(".node-list", new DOMParser().parseFromString(await response.text(), "text/html")), shown = $$(".node-list");
+    if (fresh.length !== shown.length) return;
+    shown.forEach((list, i) => {
+      const focused = list.contains(document.activeElement) ? document.activeElement.dataset.app : "";
+      list.innerHTML = fresh[i].innerHTML;
+      const block = focused && $(`.block[data-app="${CSS.escape(focused)}"]`, list); if (block) block.focus();
+    });
   }
   let refetchTimer;
   function refetchSoon() { clearTimeout(refetchTimer); refetchTimer = setTimeout(refetch, 1500); }
@@ -87,7 +146,7 @@
   function live(online) {
     const box = $("[data-live]"); if (!box) return;
     box.classList.toggle("offline", !online);
-    $("[data-live-text]", box).textContent = online ? "en direct" : "reconnexion…";
+    $("[data-live-text]", box).textContent = online ? t("js.live") : t("js.reconnecting");
   }
   function connect(delay = 1000) {
     if (!window.EventSource) return;
@@ -95,9 +154,7 @@
     source.onopen = () => { live(true); delay = 1000; };
     source.addEventListener("state", (message) => {
       const event = JSON.parse(message.data), key = event.cluster + "/" + event.app;
-      const elements = elementsOf(key);
-      elements.forEach((element) => setState(element, event));
-      if (elements.length) announce(event.app + " : " + STATE_WORDS[event.state] + (event.error ? " (" + event.error + ")" : ""));
+      if (setStates(key, event)) announce(t("js.announce", { app: event.app, state: stateWord(event.state) }) + (event.error ? " (" + event.error + ")" : ""));
       refetchSoon();
     });
     source.addEventListener("removed", () => refetchSoon());
@@ -115,19 +172,32 @@
     try {
       const response = await fetch(apiPath(key, action), { method: "POST", headers: { Accept: "application/json" } });
       const body = await response.json().catch(() => ({}));
-      if (response.status === 202) { elementsOf(key).forEach((e) => setState(e, { name: key.split("/")[1], state: body.state })); return; }
-      toast(body.error || body.detail || "Refusé (" + response.status + ")");
-    } catch (e) { toast("kube-power est injoignable, réessayez."); }
+      if (response.status === 202) { setStates(key, { name: key.split("/")[1], state: body.state }); return; }
+      toast(body.error || body.detail || t("js.refused", { status: response.status }));
+    } catch (e) { toast(t("js.unreachable")); }
   }
 
-  async function confirmStop(key) {
-    const dialog = $("#confirm"); const [cluster, name] = key.split("/");
-    const response = await fetch(`apps/${encodeURIComponent(cluster)}/${encodeURIComponent(name)}/confirm`);
-    if (!response.ok) { toast("Impossible de préparer l'extinction (" + response.status + ")"); return; }
-    dialog.innerHTML = await response.text();
-    dialog.showModal();
-    const button = $("[data-confirm]", dialog);
-    if (button && !button.disabled) button.focus();
+  // A stop is confirmed on its switch: the first click arms it, the second one stops the app. It is disarmed after a
+  // while, by Escape, by a click elsewhere, when the focus leaves it or when the state changes.
+  const ARMED = 6000, DOUBLE_CLICK = 400;
+  let armed = null;
+  function arm(button) {
+    disarm();
+    const app = keyOf(button).split("/")[1];
+    armed = { button, at: performance.now(), label: button.getAttribute("aria-label"), title: button.title, timer: setTimeout(disarm, ARMED) };
+    button.dataset.armed = "";
+    button.setAttribute("aria-label", t("switch.confirm_app", { app })); button.title = t("switch.confirm_app", { app });
+    announce(t("switch.confirm_say", { app }));
+  }
+  function disarm() {
+    if (!armed) return;
+    const { button, label, title, timer } = armed; armed = null; clearTimeout(timer);
+    delete button.dataset.armed; button.setAttribute("aria-label", label); button.title = title;
+  }
+  function pressStop(button) {
+    if (!armed || armed.button !== button) { arm(button); return; }
+    if (performance.now() - armed.at < DOUBLE_CLICK) return;  // a double click is not a confirmation
+    disarm(); act(keyOf(button), "stop");
   }
 
   // --- detail panel --------------------------------------------------------------------------------
@@ -135,13 +205,13 @@
   async function openDetail(key, from) {
     const drawer = $("#detail"); const [cluster, name] = key.split("/");
     const response = await fetch(`apps/${encodeURIComponent(cluster)}/${encodeURIComponent(name)}`);
-    if (!response.ok) { toast("Détails indisponibles (" + response.status + ")"); return; }
+    if (!response.ok) { toast(t("js.detail_failed", { status: response.status })); return; }
     drawer.innerHTML = await response.text();
     drawer.hidden = false; opener = from;
     localTimes(drawer);
     const close = $("[data-close]", drawer); if (close) close.focus();
   }
-  function closeDetail() { const drawer = $("#detail"); if (drawer.hidden) return; drawer.hidden = true; drawer.innerHTML = ""; if (opener) opener.focus(); }
+  function closeDetail() { disarm(); const drawer = $("#detail"); if (drawer.hidden) return; drawer.hidden = true; drawer.innerHTML = ""; if (opener) opener.focus(); }
 
   // --- table sort and filters ---------------------------------------------------------------------
   function sortTable(button) {
@@ -155,13 +225,14 @@
     rows.sort((a, b) => (value(a) > value(b) ? 1 : value(a) < value(b) ? -1 : 0) * (descending ? -1 : 1));
     rows.forEach((row) => table.tBodies[0].appendChild(row));
   }
-  // Search and filters of the Cards and Table views, applied while typing and after each state change.
+  // Search and filters of the three views, applied while typing and after each state change.
   const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   function applyFilters() {
     const fields = $$("[data-filter]"); if (!fields.length) return;
     const filters = fields.map((f) => [f.dataset.filter, f.value.trim()]).filter(([, v]) => v);
     const matches = (app) => filters.every(([key, v]) => {
       if (key === "search") { const text = plain(app.dataset.search); return plain(v).split(/\s+/).every((word) => text.includes(word)); }
+      if (key === "state") return (app.dataset.state === "off") === (v === "off");
       return key === "namespaces" ? app.dataset.namespaces.split(" ").includes(v) : app.dataset[key] === v;
     });
     const apps = $$("main [data-search]");
@@ -170,9 +241,21 @@
       const shown = $$("[data-search]:not([hidden])", group).length;
       group.hidden = !shown; $("h2 small", group).textContent = shown;
     });
+    $$(".block[data-app]").forEach((block) => {
+      const row = $(`.off-row[data-app="${CSS.escape(block.dataset.app)}"]`);
+      block.classList.toggle("dim", Boolean(row && row.hidden));
+    });
+    showTotals(apps);
     const shown = apps.filter((app) => !app.hidden).length;
-    const text = !filters.length ? "" : shown ? `${shown} sur ${apps.length}` : "Aucune application ne correspond.";
+    const text = !filters.length ? "" : shown ? t("js.count", { shown, total: apps.length }) : t("js.no_match");
     const count = $("[data-filter-count]"); if (count.textContent !== text) count.textContent = text;
+  }
+  function showTotals(apps) {
+    const off = apps.filter((app) => app.dataset.state === "off"), state = $("[data-filter=state]").value;
+    Object.entries({ all: apps.length, on: apps.length - off.length, off: off.length }).forEach(([key, n]) => { $(`[data-count=${key}]`).textContent = n; });
+    const freed = $("[data-freed]"); freed.hidden = !off.length;
+    freed.textContent = t("filter.freed", { mem: mem(off.reduce((sum, app) => sum + Number(app.dataset.mem), 0)) });
+    $$("[data-state-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.stateChoice === state)));
   }
   // The search and the state are kept in the tab, from one view or grouping to another.
   const KEPT_FILTERS = ["search", "state"];
@@ -182,35 +265,41 @@
   function restoreFilters() {
     if (!$("[data-filter]")) return;
     try { KEPT_FILTERS.forEach((key) => { $(`[data-filter=${key}]`).value = sessionStorage.getItem("kp-filter-" + key) || ""; }); } catch (e) { /* private mode */ }
+    const state = $("[data-filter=state]"); if (!["on", "off"].includes(state.value)) state.value = "";
     applyFilters();
   }
 
   function localTimes(root = document) {
-    $$("time[datetime]", root).forEach((t) => {
-      const date = new Date(t.getAttribute("datetime"));
-      if (!isNaN(date)) t.textContent = date.toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const locale = navigator.language.startsWith(LANG) ? navigator.language : LANG;
+    $$("time[datetime]", root).forEach((time) => {
+      const date = new Date(time.getAttribute("datetime"));
+      if (!isNaN(date)) time.textContent = date.toLocaleString(locale, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
     });
   }
 
   // --- wiring --------------------------------------------------------------------------------------
   document.addEventListener("click", (event) => {
     const target = event.target.closest("button, a");
+    if (armed && target !== armed.button) disarm();
     if (!target) return;
-    if (target.matches("[data-theme-toggle]")) { cycleTheme(); return; }
+    if (target.matches("[data-theme-choice]")) { setTheme(target.dataset.themeChoice); return; }
+    if (target.matches("[data-lang-choice]")) { setLanguage(target.dataset.langChoice); return; }
+    if (target.matches("[data-state-choice]")) { $("[data-filter=state]").value = target.dataset.stateChoice; saveFilters(); applyFilters(); return; }
     if (target.matches("[data-close]")) { closeDetail(); return; }
     if (target.matches("[data-detail]")) { openDetail(keyOf(target), target); return; }
     if (target.matches(".sort")) { sortTable(target); return; }
-    if (target.matches("[data-confirm]")) { const dialog = $("#confirm"); const key = keyOf(target); dialog.close(); act(key, "stop"); return; }
     if (target.matches("button[data-action]") && !target.disabled) {
       const key = keyOf(target);
-      if (target.dataset.action === "stop") confirmStop(key); else act(key, "start");
+      // a stop to resume was already confirmed
+      if (target.matches("[role=switch]") && target.dataset.action === "stop") pressStop(target); else act(key, target.dataset.action);
     }
   });
   document.addEventListener("change", (event) => {
     if (event.target.matches("[data-autosubmit]")) event.target.form.submit();
   });
   document.addEventListener("input", (event) => { if (event.target.matches("[data-filter]")) { saveFilters(); applyFilters(); } });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDetail(); });
+  document.addEventListener("keydown", (event) => { if (event.key !== "Escape") return; if (armed) disarm(); else closeDetail(); });
+  document.addEventListener("focusout", (event) => { if (armed && event.target === armed.button) disarm(); });
 
   document.addEventListener("DOMContentLoaded", () => {
     const view = document.body.dataset.view;
@@ -218,6 +307,7 @@
     const remembered = store("kp-view");
     const home = $("[data-home]");
     if (home && VIEWS.includes(remembered)) home.setAttribute("href", remembered + location.search);
+    showTheme();
     localTimes();
     restoreFilters();
     if ($("[data-app]")) { connect(); setInterval(refetch, REFRESH); }

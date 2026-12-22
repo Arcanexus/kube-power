@@ -1,8 +1,12 @@
+import re
 from html.parser import HTMLParser
 
 from kube_power import annotations as ann
-from kube_power.web import ui
+from kube_power.resources import requests_annotation
+from kube_power.web import i18n
 from test_api import BOB, FakeHistory, _app, _bob, _client, _settings, _sources
+
+OFF = {ann.STATE: "off", ann.BY: "alex", ann.REQUESTS: requests_annotation(0.5, 2 * 1024**3)}
 
 
 class Tags(HTMLParser):
@@ -102,9 +106,7 @@ def test_unstoppable_and_states():
 def test_icons_have_labels():
     c, _ = _client(_settings(), history=FakeHistory())
     with c:
-        pages = [
-            c.get(p).text for p in ("/cards", "/table", "/nodes", "/history", "/apps/k3s/immich", "/apps/k3s/immich/confirm")
-        ]
+        pages = [c.get(p).text for p in ("/cards", "/table", "/nodes", "/history", "/apps/k3s/immich")]
     for page in pages:
         for tag, _attrs, parents in _parse(page).elements:
             if tag != "svg":
@@ -114,17 +116,17 @@ def test_icons_have_labels():
                 assert holder[1].get("aria-label"), f"<{holder[0]}> with an icon has no aria-label: {holder[1]}"
 
 
-def test_confirm_button_names_app():
+def test_the_stop_is_confirmed_on_the_switch():
     c, _ = _client(_settings(), _sources(job_running=True))
     with c:
-        dialog = c.get("/apps/k3s/immich/confirm").text
-        assert ">Éteindre immich<" in dialog and "Annuler" in dialog
-        assert "Les données sont gardées" in dialog and "Deployment immich/immich" in dialog
-        blocked = c.get("/apps/k3s/n8n/confirm").text
-        assert "1 job running" in blocked
-        (button,) = [a for tag, a, _ in _parse(blocked).elements if tag == "button" and "data-confirm" in a]
-        assert "disabled" in button and button["title"] == "1 job running"
-        assert c.get("/apps/k3s/nope/confirm").status_code == 404
+        page = c.get("/cards").text
+        assert "<dialog" not in page and c.get("/apps/k3s/immich/confirm").status_code == 404
+        (switch,) = [a for _, a, _ in _parse(_card(page, "k3s/immich")).elements if a.get("role") == "switch"]
+        assert switch["data-action"] == "stop" and "data-armed" not in switch
+        assert '<span class="confirm-word">Éteindre ?</span>' in _card(page, "k3s/immich")
+        # what the window said is in the detail panel: what goes to 0, and why the stop is refused
+        assert "Deployment immich/immich" in c.get("/apps/k3s/immich").text
+        assert "1 job running" in c.get("/apps/k3s/n8n").text
 
 
 def test_readonly_controls_disabled(secret_dir):
@@ -161,7 +163,7 @@ def test_table_nodes_history_and_detail():
         pod = cache.stores["k3s"].pods[0]
         pod["spec"] = {"nodeName": "node-1", "containers": [{"resources": {"requests": {"memory": "7Gi"}}}]}
         nodes = c.get("/nodes").text
-        assert "chargé" in nodes and 'aria-label="immich : 7 Gio"' in nodes
+        assert "chargé" in nodes and 'aria-label="immich : allumée, 7 Gio"' in nodes
         history = c.get("/history").text
         assert "alex" in history and "immich" in history
         detail = c.get("/apps/k3s/immich").text
@@ -169,20 +171,84 @@ def test_table_nodes_history_and_detail():
         assert 'aria-label="Ouvrir immich dans Argo CD"' in detail
 
 
-def test_cards_and_table_have_a_search_and_a_state_filter():
-    c, _ = _client(_settings())
+def test_views_have_a_search_and_a_state_filter():
+    sources = _sources()
+    sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations=OFF)
+    c, _ = _client(_settings(), sources)
     with c:
-        for view in ("/cards", "/table"):
+        for view in ("/cards", "/table", "/nodes"):
             page = c.get(view).text
             elements = _parse(page).elements
             (search,) = [a for tag, a, _ in elements if tag == "input" and a.get("data-filter") == "search"]
             assert search["type"] == "search" and search["aria-label"] == "Rechercher une application"
-            (state,) = [a for tag, a, _ in elements if tag == "select" and a.get("data-filter") == "state"]
-            assert state is not None
-            assert '<option value="on">allumée</option>' in page and '<option value="off">éteinte</option>' in page
-            # what the search looks in: name, cluster, category, namespaces
+            buttons = [a for tag, a, _ in elements if tag == "button" and "data-state-choice" in a]
+            assert [(b["data-state-choice"], b["aria-pressed"]) for b in buttons] == [
+                ("", "true"),
+                ("on", "false"),
+                ("off", "false"),
+            ]
+            counts = [re.search(rf'data-count="{k}">(\d+)<', page)[1] for k in ("all", "on", "off")]
+            assert counts == ["4", "3", "1"] and "2 Gio libérés" in page
+            # each app once, with what the search looks in: name, cluster, category, namespaces
             (immich,) = [a for _, a, _ in elements if a.get("data-app") == "k3s/immich" and "data-search" in a]
-            assert {"immich", "k3s"} <= set(immich["data-search"].split())
+            assert {"immich", "k3s"} <= set(immich["data-search"].split()) and immich["data-mem"] == str(2 * 1024**3)
+
+
+def test_card_of_an_app_that_is_off():
+    sources = _sources()
+    sources["lab"].objects["Application"][0] = _app("web", "web", annotations=OFF)
+    c, _ = _client(_settings(), sources)
+    with c:
+        web = _card(c.get("/cards").text, "lab/web")
+    assert "Libère 2 Gio et 0,5 CPU" in web and "par alex" in web
+    # no Argo CD link on this cluster and no URL: both places are kept
+    assert web.count('class="icon-slot"') == 2
+
+
+def test_the_link_of_an_app_that_is_off_is_disabled():
+    sources = _sources()
+    application = _app("immich", "immich")
+    application["status"]["summary"] = {"externalURLs": ["https://photos.example.com/"]}
+    sources["k3s"].objects["Application"][0] = application
+    c, _ = _client(_settings(), sources)
+    with c:
+        immich = _card(c.get("/cards").text, "k3s/immich")
+    # the style sheet shows one or the other, following the live state
+    assert 'class="icon-link app-link"' in immich and 'class="icon-slot link-off"' in immich
+
+
+def test_nodes_list_the_apps_that_are_off():
+    sources = _sources()
+    sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations=OFF)
+    c, _ = _client(_settings(), sources)
+    with c:
+        page = c.get("/nodes").text
+    start = page.index('data-app="k3s/immich"')
+    row = page[start : page.index("</li>", start)]
+    assert 'data-state="off"' in row and 'aria-label="Allumer immich"' in row and "Libère 2 Gio" in row
+    assert "width: 25.0%" in row  # 2 GiB on a node of 8
+    assert "Éteintes sur k3s" in page and "8 Gio libres" in page
+
+
+def test_node_blocks_show_the_state():
+    c, cache = _client(_settings())
+    with c:
+        cache.stores["k3s"].pods[0]["spec"] = {
+            "nodeName": "node-1",
+            "containers": [{"resources": {"requests": {"memory": "2Gi"}}}],
+        }
+        page = c.get("/nodes").text
+    (block,) = [a for tag, a, _ in _parse(page).elements if tag == "button" and "block" in a.get("class", "").split()]
+    assert block["data-state"] == "on" and block["aria-label"] == "immich : allumée, 2 Gio"
+
+
+def test_table_keeps_its_roles_as_a_list():
+    c, _ = _client(_settings())
+    with c:
+        elements = _parse(c.get("/table").text).elements
+    # its display changes on phones, which would drop the implicit roles
+    roles = {tag: {a.get("role") for t, a, _ in elements if t == tag} for tag in ("table", "tr", "td")}
+    assert roles == {"table": {"table"}, "tr": {"row"}, "td": {"cell"}}
 
 
 def test_table_actions_start_with_aligned_links():
@@ -191,8 +257,8 @@ def test_table_actions_start_with_aligned_links():
         page = c.get("/table").text
     for key in ("k3s/immich", "lab/web"):
         row = page[page.index(f'data-app="{key}"') :]
-        actions = row[row.index('<td class="actions">') : row.index("</tr>")]
-        slots = [a for _, a, _ in _parse(actions).elements if a.get("class") in ("icon-link", "icon-slot")]
+        actions = row[row.index('class="actions"') : row.index("</tr>")]
+        slots = [a for _, a, _ in _parse("<td " + actions).elements if a.get("class") in ("icon-link", "icon-slot")]
         assert len(slots) == 2, key  # a missing link keeps its place, so that the columns stay aligned
         last = max(actions.rindex(f'class="{name}"') for name in ("icon-link", "icon-slot") if f'class="{name}"' in actions)
         assert last < actions.index('role="switch"'), key
@@ -203,5 +269,5 @@ def test_static_and_formats():
     with c:
         assert c.get("/static/icons.svg").status_code == 200
         assert c.get("/static/kube-power.js").status_code == 200
-    assert ui.mem(2 * 1024**3) == "2 Gio" and ui.mem(512 * 1024**2) == "512 Mio" and ui.mem(None) == "–"
-    assert ui.cpu(0.25) == "0,25 CPU" and ui.cpu(2.0) == "2 CPU" and ui.cpu(None) == "–"
+    assert i18n.mem(None) == "–" and i18n.cpu(None) == "–" and i18n.cpu(2.0) == "2 CPU"
+    assert i18n.when("oops") == "oops"

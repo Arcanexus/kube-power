@@ -1,24 +1,22 @@
-{% extends "base.html" %}{% from "_macros.html" import filters %}{% set title = "tableau" %}
+{% extends "base.html" %}{% from "_macros.html" import toolbar %}{% set title = t("view.table") %}
 {% block content %}
-<div class="toolbar">
-  <h1>Applications</h1>
-  <div class="filters" role="group" aria-label="Filtres">
-    {{ filters() }}
-    <label>Namespace <select data-filter="namespaces"><option value="">tous</option>{% for ns in namespaces %}<option value="{{ ns }}">{{ ns }}</option>{% endfor %}</select></label>
-    <label>Type <select data-filter="kind"><option value="">tous</option><option value="simple">simple</option><option value="operator">opérateur</option><option value="protected">protégée</option><option value="unstoppable">sans interrupteur</option></select></label>
+{% call toolbar(t("apps.title"), listed) %}
+  <div class="filters filters-more">
+    <label>{{ t("filter.namespace") }} <select data-filter="namespaces"><option value="">{{ t("filter.any") }}</option>{% for ns in namespaces %}<option value="{{ ns }}">{{ ns }}</option>{% endfor %}</select></label>
+    <label>{{ t("filter.kind") }} <select data-filter="kind"><option value="">{{ t("filter.any") }}</option>{% for kind in ("simple", "operator", "protected", "unstoppable") %}<option value="{{ kind }}">{{ t("kind.%s" % kind) }}</option>{% endfor %}</select></label>
   </div>
-  <p class="filter-count" data-filter-count role="status"></p>
-</div>
+{% endcall %}
 <div class="table-wrap">
-<table class="apps" data-sortable>
-  <thead><tr>
-    {% for key, label, numeric in [("name", "Nom", false), ("cluster", "Cluster", false), ("category", "Catégorie", false), ("state", "État", false), ("mem", "RAM réservée", true), ("cpu", "CPU réservé", true), ("pods", "Pods", true), ("jobs", "Jobs", true)] %}
-    <th scope="col" {% if key == "mem" %}aria-sort="descending"{% endif %} {% if numeric %}class="num"{% endif %}><button type="button" class="sort" data-sort="{{ loop.index0 }}" {% if numeric %}data-numeric{% endif %}>{{ label }}</button></th>
+{# the roles are written: the rows become a list on phones, which would drop the implicit ones #}
+<table class="apps" role="table" data-sortable>
+  <thead role="rowgroup"><tr role="row">
+    {% for key, numeric in (("name", false), ("cluster", false), ("category", false), ("state", false), ("mem", true), ("cpu", true), ("pods", true), ("jobs", true)) %}
+    <th scope="col" role="columnheader" class="col-{{ key }}{% if numeric %} num{% endif %}"{% if key == "mem" %} aria-sort="descending"{% endif %}><button type="button" class="sort" data-sort="{{ loop.index0 }}" {% if numeric %}data-numeric{% endif %}>{{ t("table.%s" % key) }}</button></th>
     {% endfor %}
-    <th scope="col">Actions</th>
+    <th scope="col" role="columnheader" class="actions">{{ t("table.actions") }}</th>
   </tr></thead>
-  <tbody>
-    {% for app in apps %}{% include "_app_row.html" %}{% else %}<tr><td colspan="9" class="empty">Aucune application.</td></tr>{% endfor %}
+  <tbody role="rowgroup">
+    {% for app in apps %}{% include "_app_row.html" %}{% else %}<tr role="row"><td role="cell" colspan="9" class="empty">{{ t("table.none") }}</td></tr>{% endfor %}
   </tbody>
 </table>
 </div>
