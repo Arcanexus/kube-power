@@ -137,6 +137,12 @@ class Source:
         return None
 
 
+CACHE = {
+    "volumes": [{"name": "transcoding", "emptyDir": {}}],
+    "containers": [{"name": "main", "volumeMounts": [{"name": "transcoding", "mountPath": "/tmp/transcoding"}]}],
+}
+
+
 def sources() -> dict[str, Source]:
     off = {ann.REPLICAS: "1"}
     k3s = Source(
@@ -183,7 +189,7 @@ def sources() -> dict[str, Source]:
             application("node-exporter", "monitoring", [("DaemonSet", "node-exporter")], "platform"),
         ],
         [
-            workload("Deployment", "immich", "immich-server", 2),
+            workload("Deployment", "immich", "immich-server", 2, spec=CACHE),
             workload("StatefulSet", "immich", "immich-postgres"),
             workload("Deployment", "jellyfin", "jellyfin", 0, off, template("1", "4Gi", "4Gi", nodeSelector={"gpu": "intel"})),
             workload("Deployment", "paperless", "paperless", 0, off, template("500m", "1536Mi", "2Gi")),
@@ -269,6 +275,7 @@ def demo_app(auth: bool = False):
     settings = Settings()
     settings.protected = ["argocd", "kube-power", "ingress-nginx"]
     settings.operators = {"awx": OperatorRecipe(namespaces=["awx"], operator_selector="", block_if_pods="app=awx-job")}
+    settings.loses_data = ["gitea"]
     settings.schedules = SchedulesSettings(
         rules=[
             ScheduleRule("media-night", "stop", "0 23 * * MON-FRI", categories=["media", "photos"]),
@@ -332,6 +339,7 @@ SHOTS = {
     "nodes-placement": ("nodes", 1280, 640, "light", "placement"),
     "detail": ("cards", 1280, 900, "light", "detail"),
     "confirm": ("cards", 1280, 900, "light", "confirm"),
+    "confirm-data": ("cards", 1280, 900, "light", "confirm-data"),
     "dark": ("cards", 1280, 900, "dark", None),
     "phone": ("cards", 390, 844, "light", None),
     "schedules": ("schedules", 1280, 1000, "light", None),
@@ -362,8 +370,9 @@ async def shoot(names):
             if action == "detail":
                 await page.click('[data-app="k3s/immich"] [data-detail]')
                 await page.wait_for_selector("#detail .detail")
-            elif action == "confirm":
-                await page.click('[data-app="k3s/immich"] [role=switch]')
+            elif action in ("confirm", "confirm-data"):
+                app = "k3s/immich" if action == "confirm" else "lab/gitea"
+                await page.click(f'[data-app="{app}"] [role=switch]')
                 await page.wait_for_selector("[role=switch][data-armed]")
             elif action == "hover":
                 await page.hover('.block[data-app="k3s/immich"]')

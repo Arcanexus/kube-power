@@ -263,6 +263,12 @@ class StateCache:
         store = self.stores.get(cluster)
         return next((o for (_, n), o in store.objects["Application"].items() if n == name), None) if store else None
 
+    def workload_objects(self, app: App) -> list[dict]:
+        """The Kubernetes objects of the workloads of an app."""
+        objects = self.stores[app.cluster].objects
+        found = (objects.get(w.kind, {}).get((w.namespace, w.name)) for w in app.workloads)
+        return [o for o in found if o is not None]
+
     def listed(self, cluster: str) -> bool:
         store = self.stores.get(cluster)
         return store is not None and store.listed

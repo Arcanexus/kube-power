@@ -218,6 +218,29 @@ class Resources:
         return {re.sub(r"_(\w)", lambda m: m[1].upper(), k): v for k, v in asdict(self).items()}
 
 
+def empty_dirs(objects: list[dict]) -> list[dict]:
+    """The emptyDir volumes in the pod templates of workloads: what a stop empties, known even while the app is off."""
+    found = []
+    for obj in objects:
+        spec = obj.get("spec") or {}
+        if obj.get("kind") == "CronJob":
+            spec = (spec.get("jobTemplate") or {}).get("spec") or {}
+        pod = (spec.get("template") or {}).get("spec") or {}
+        containers = [*(pod.get("initContainers") or []), *(pod.get("containers") or [])]
+        for volume in pod.get("volumes") or []:
+            if volume.get("emptyDir") is None:
+                continue
+            mounts = [m for c in containers for m in c.get("volumeMounts") or [] if m.get("name") == volume["name"]]
+            found.append(
+                {
+                    "workload": f"{obj['kind']} {obj['metadata']['name']}",
+                    "volume": volume["name"],
+                    "mounts": list(dict.fromkeys(m["mountPath"] for m in mounts)),
+                }
+            )
+    return found
+
+
 def _job_pod(pod: dict) -> bool:
     return any(o.get("kind") == "Job" for o in (pod.get("metadata") or {}).get("ownerReferences") or [])
 

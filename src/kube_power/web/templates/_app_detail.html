@@ -10,6 +10,7 @@
   {% if app.kind in ("protected", "unstoppable") %}<p class="notice">{{ t("app.protected_hint") if app.kind == "protected" else app.reason }}</p>{% endif %}
   <div class="detail-actions">{{ switch(app) }}{{ retry(app) }}{{ links(app) }}</div>
   {% if blockers and app.kind in ("simple", "operator") %}<p class="notice notice-warn">{{ icon("warning") }} {{ blockers | join("; ") }}</p>{% endif %}
+  {% if app.losesData %}<p class="notice notice-warn">{{ icon("warning") }} {{ t("detail.loses_data") }}</p>{% endif %}
   <h3>{{ t("detail.resources") }}</h3>
   <table class="resources">
     <thead><tr><th scope="col"></th><th scope="col" class="num">{{ t("detail.requested") }}</th><th scope="col" class="num">{{ t("detail.limit") }}</th><th scope="col" class="num">{{ t("detail.used") }}</th><th scope="col" class="num">{{ t("detail.peak") }}</th></tr></thead>
@@ -26,6 +27,10 @@
   {% if targets %}
   <h3>{{ t("detail.comes_back") if app.state == "off" else t("detail.goes_to_0") }}</h3>
   <ul class="targets">{% for s in targets %}<li><code>{{ s.target.kind }} {{ s.target.namespace }}/{{ s.target.name }}</code>{% if s.action == "suspend" %} <small>{{ t("detail.suspended") if s.value else t("detail.resumed") }}</small>{% elif app.state == "off" %} <small>{{ tn("detail.replicas", s.value | int) }}</small>{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if empty_dirs %}
+  <h3>{{ t("detail.empty_dirs") }}</h3>
+  <ul class="targets">{% for d in empty_dirs %}<li><code>{{ d.workload }}</code> <small>{{ d.volume }}{% if d.mounts %}: {{ d.mounts | join(", ") }}{% endif %}</small></li>{% endfor %}</ul>
   {% endif %}
   <h3>Pods <small>{{ t("detail.ready", ready=r.podsReady, expected=r.podsExpected) }}{% if r.jobsRunning %}, {{ tn("detail.jobs", r.jobsRunning) }}{% endif %}</small></h3>
   {% if pods %}<ul class="pods">{% for p in pods %}<li><code>{{ p.metadata.name }}</code> <small>{{ (p.status or {}).phase }}</small></li>{% endfor %}</ul>{% else %}<p class="empty">{{ t("detail.no_pod") }}</p>{% endif %}

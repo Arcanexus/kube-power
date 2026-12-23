@@ -15,6 +15,7 @@ same thing.
 | `rbac.create` | `true` | ClusterRole (get/list/watch/patch on Applications, Deployments, StatefulSets, their `/scale`, CronJobs; get/list/watch on DaemonSets, HPAs, pods, nodes, Ingresses; metrics; create Events; **no delete, no create on workloads**) and a Role in the release namespace (history ConfigMap, auth and cluster Secrets by name) |
 | `config.protected` | `[]` | Apps never switched off, besides `argocd` and `kube-power` |
 | `config.protectedNamespaces` | `[]` | Apps with a resource in these namespaces get no switch; Argo CD's namespace and kube-power's own are always added |
+| `config.losesData` | `[]` | Apps (names or patterns) whose switch warns that a stop loses data, see [configuration](configuration.md#apps-that-lose-data) |
 | `config.operators` | `{}` | Operator recipes by Application name, see [recipes](recipes.md) |
 | `config.timeouts.stop` / `.start` | `5m` / `10m` | Until the last pod is gone / until Healthy (and Synced, if it was at stop) |
 | `config.historySize` | `100` | Actions kept in the `kube-power-history` ConfigMap |

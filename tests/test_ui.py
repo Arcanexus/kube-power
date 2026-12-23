@@ -139,6 +139,31 @@ def test_the_stop_is_confirmed_on_the_switch():
         assert "1 job running" in c.get("/apps/k3s/n8n").text
 
 
+def test_the_switch_says_when_a_stop_loses_data():
+    settings, sources = _settings(), _sources()
+    settings.loses_data = ["imm*"]
+    volumes = {
+        "volumes": [{"name": "data", "emptyDir": {}}],
+        "containers": [{"volumeMounts": [{"name": "data", "mountPath": "/d"}]}],
+    }
+    (immich,) = [d for d in sources["k3s"].objects["Deployment"] if d["metadata"]["name"] == "immich"]
+    immich["spec"].update(replicas=0, template={"spec": volumes})
+    c, _ = _client(settings, sources)
+    with c:
+        page = c.get("/cards").text
+        assert "data-loses-data" in _card(page, "k3s/immich") and "Éteindre et perdre les données ?" in _card(page, "k3s/immich")
+        assert "data-loses-data" not in _card(page, "k3s/n8n") and "Éteindre ?" in _card(page, "k3s/n8n")
+        detail = c.get("/apps/k3s/immich").text
+        assert "Cette appli perd des données à chaque arrêt." in detail
+        assert "Vidé à chaque arrêt (emptyDir)" in detail and "Deployment immich" in detail and "data: /d" in detail
+        assert "emptyDir" not in c.get("/apps/k3s/n8n").text
+        assert {a["name"]: a["losesData"] for a in c.get("/api/apps?cluster=k3s").json()} == {
+            "argocd": False,
+            "immich": True,
+            "n8n": False,
+        }
+
+
 def test_readonly_controls_disabled(secret_dir):
     c, _ = _client(_settings(secret_dir, anonymous_role="readonly"))
     with c:

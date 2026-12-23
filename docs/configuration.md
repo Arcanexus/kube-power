@@ -13,6 +13,7 @@ logs:
 protected: []                  # Applications that never get a switch, added to argocd and kube-power
 protectedNamespaces: []        # apps with a resource in these namespaces get no switch; Argo CD's
                                # namespaces (clusters.argocd) and kube-power's own are always added
+losesData: []                  # apps whose switch warns that a stop loses data, see below
 operators: {}                  # operator recipes by Application name, see below
 timeouts:
   stop: 5m                     # until the last pod of the app is gone, then the app is in error
@@ -109,6 +110,16 @@ trustedProxies: [10.42.0.0/16]   # addresses or networks; [] believes no one, ["
 ```
 
 A load balancer that reaches the pod from public addresses must be added to the list, else the cookie is not `Secure`.
+
+## Apps that lose data
+
+A stop deletes the pods, and with them what they keep outside a persistent volume. List the apps where this matters, by name or
+pattern: their switch says it before turning them off, and their detail panel too. Nothing else changes, and a
+[schedule rule](schedules.md) turns them off without asking.
+
+```yaml
+losesData: [speedtest-tracker]   # its database is in an emptyDir
+```
 
 ## Schedules
 

@@ -20,7 +20,7 @@
 {% set busy = app.state in ("stopping", "starting") %}
 <span class="switch-box">
 <button type="button" role="switch" class="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="{{ label }}"
-  data-action="{{ 'stop' if on else 'start' }}"{% if not can("power") %} data-readonly disabled title="{{ t("page.readonly") }}"{% elif busy %} disabled title="{{ t("switch.busy") }}"{% else %} title="{{ label }}"{% endif %}><span class="knob"></span><span class="confirm-word">{{ t("switch.confirm") }}</span></button>
+  data-action="{{ 'stop' if on else 'start' }}"{% if app.losesData %} data-loses-data{% endif %}{% if not can("power") %} data-readonly disabled title="{{ t("page.readonly") }}"{% elif busy %} disabled title="{{ t("switch.busy") }}"{% else %} title="{{ label }}"{% endif %}><span class="knob"></span><span class="confirm-word">{{ t("switch.confirm_data" if app.losesData else "switch.confirm") }}</span></button>
 {% if not can("power") %}<small class="visually-hidden">{{ t("page.readonly") }}</small>{% endif %}
 </span>
 {% endif %}

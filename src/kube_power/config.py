@@ -346,6 +346,8 @@ class Settings:
     # Namespaces whose apps never get a switch, whatever their Application is called: Argo CD's namespaces
     # and kube-power's own are always added.
     protected_namespaces: list[str] = field(default_factory=list)
+    # Names or patterns of the apps that lose data when they stop (a database in an emptyDir): their switch says so.
+    loses_data: list[str] = field(default_factory=list)
     # Operator recipes, by Application name.
     operators: dict[str, OperatorRecipe] = field(default_factory=dict)
     timeouts: Timeouts = field(default_factory=Timeouts)
@@ -402,6 +404,7 @@ def load_settings(path: str | None = None) -> Settings:
     argocd = [clusters.argocd.namespace, *(o.argocd.namespace for o in clusters.overrides.values())]
     settings.protected_namespaces = list(dict.fromkeys([*argocd, *settings.protected_namespaces]))
     check_operators(settings.operators)
+    check_loses_data(settings.loses_data)
     check_limits(settings)
     check_proxies(settings.trusted_proxies)
     check_schedules(settings.schedules)
@@ -424,6 +427,11 @@ def check_operators(operators: dict[str, OperatorRecipe]) -> None:
             except ValueError as exc:
                 raise ValueError(f"operators.{name}.{key}: {exc}") from None
         recipe.operator_namespace = recipe.operator_namespace or recipe.namespaces[0]
+
+
+def check_loses_data(names: object) -> None:
+    if not isinstance(names, list) or not all(isinstance(n, str) and n for n in names):
+        raise ValueError("losesData: expected a list of app names or patterns ([speedtest-tracker, lab-*])")
 
 
 def check_limits(settings: Settings) -> None:

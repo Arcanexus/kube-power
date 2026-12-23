@@ -43,14 +43,14 @@ An app left `interrupted` by a restart of kube-power in the middle of an action 
   "kind": "simple", "state": "off", "reason": "", "retry": "",
   "by": "alex", "at": "2026-12-21T10:00:00Z", "error": "", "category": "photos",
   "argocdUrl": "https://argocd.example.com/applications/argocd/immich",
-  "ingressUrl": "https://photos.example.com/", "pendingCommits": 0,
+  "ingressUrl": "https://photos.example.com/", "pendingCommits": 0, "losesData": false,
   "resources": {"cpuRequest": 0.6, "memRequest": 2147483648, "cpuUsed": null, "podsReady": 0, "podsExpected": 0, "...": "…"}
 }
 ```
 
 `kind` is `simple`, `operator`, `protected` or `unstoppable` (`reason` says why); `state` is `on`,
 `stopping`, `off`, `starting`, `error` or `interrupted`. `argocdUrl` is empty when the cluster has no
-`argocd.url`. Used and peak values are `null` when metrics-server or Prometheus do not answer.
+`argocd.url`. `losesData` is `true` for the apps of [`losesData`](configuration.md#apps-that-lose-data). Used and peak values are `null` when metrics-server or Prometheus do not answer.
 
 ### Home dashboard
 
