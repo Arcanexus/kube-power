@@ -1,20 +1,79 @@
 {% extends "base.html" %}{% from "_macros.html" import icon %}{% set title = t("schedules.title") %}
+{# A colour, a shape and a word for each action. #}
+{% macro action(name) %}<span class="action action-{{ name }}">{{ icon("power-off" if name == "stop" else "power") }}{{ t("action.%s" % name) | capitalize }}</span>{% endmacro %}
+{% macro chip(a) %}<li>{{ a.name }} <small>{{ a.cluster }}</small></li>{% endmacro %}
+{% macro chips(apps) %}
+<ul class="app-chips">{% for a in apps[:6] %}{{ chip(a) }}{% endfor %}</ul>
+{% if apps | length > 6 %}<details class="more"><summary>{{ t("schedules.more", n=(apps | length) - 6) }}</summary><ul class="app-chips">{% for a in apps[6:] %}{{ chip(a) }}{% endfor %}</ul></details>{% endif %}
+{% endmacro %}
+{% macro moment(at, show) %}<time datetime="{{ at }}" data-show="{{ show }}">{{ at | when }}</time>{% endmacro %}
 {% block content %}
-<div class="toolbar"><h1>{{ t("schedules.title") }}</h1></div>
-{% if rules %}
-<p class="hint">{{ t("schedules.hint") }}</p>
-<div class="about-grid">
-  {% for r in rules %}
-  <article aria-labelledby="rule-{{ loop.index }}" data-rule="{{ r.name }}">
-    <h2 id="rule-{{ loop.index }}">{{ icon("power-off" if r.action == "stop" else "power") }} {{ r.name }}{% if r.paused %} <span class="badge badge-readonly">{{ t("schedules.paused") }}</span>{% endif %}</h2>
-    <dl>
-      <dt>{{ t("history.action") }}</dt><dd>{{ t("action.%s" % r.action) }}{% if not r.force %}, {{ t("schedules.not_forced") }}{% endif %}</dd>
-      <dt>{{ t("schedules.when") }}</dt><dd>{% if r.text %}{{ r.text }}<br>{% endif %}<code>{{ r.cron }}</code> <small>{{ r.timezone }}</small></dd>
-      <dt>{{ t("schedules.next") }}</dt><dd>{% for at in r.next %}<time datetime="{{ at }}">{{ at | when }}</time>{% if not loop.last %}<br>{% endif %}{% else %}{{ t("schedules.none_paused") }}{% endfor %}</dd>
-      <dt>{{ t("about.apps") }}</dt><dd>{% for a in r.apps %}{{ a.name }} <small>{{ a.cluster }}</small>{% if not loop.last %}, {% endif %}{% else %}{{ t("schedules.no_app") }}{% endfor %}</dd>
-    </dl>
-  </article>
-  {% endfor %}
+<div class="toolbar">
+  <h1>{{ t("schedules.title") }}</h1>
+  {% if plan.rules %}
+  <div class="filters" role="group" aria-label="{{ t("filter.title") }}">
+    <input type="search" data-plan-search placeholder="{{ t("filter.search_short") }}" aria-label="{{ t("schedules.search") }}" title="{{ t("schedules.search") }}" autocomplete="off" spellcheck="false">
+    <div class="seg" role="group" aria-label="{{ t("history.action") }}">
+      <button type="button" data-plan-kind="" aria-pressed="true">{{ t("filter.all") }} <span class="count">{{ plan.rules | length }}</span></button>
+      {% for kind, n in plan.counts.items() %}<button type="button" data-plan-kind="{{ kind }}" aria-pressed="false">{{ t("schedules.kind_%s" % kind) }} <span class="count">{{ n }}</span></button>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="seg plan-views" role="group" aria-label="{{ t("schedules.view") }}">
+    {% for name, ico in (("week", "bars"), ("agenda", "clock"), ("table", "list")) %}<button type="button" data-plan-view="{{ name }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon(ico) }} {{ t("schedules.view_%s" % name) }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
+{% if plan.rules %}
+<div class="plan" data-plan="week" data-now="{{ plan.now }}">
+  <p class="empty" data-plan-none role="status" hidden>{{ t("schedules.no_match") }}</p>
+
+  <section class="panel week" aria-labelledby="week-title">
+    <h2 id="week-title">{{ icon("schedule") }} <span class="wide">{{ t("schedules.week") }}</span><span class="narrow">{{ t("schedules.days3") }}</span>
+      <span class="legend"><span class="key key-on"></span>{{ t("state.on") }} <span class="key key-off"></span>{{ t("state.off") }}</span></h2>
+    <div class="week-row week-head" aria-hidden="true"><span>{{ t("history.app") }}</span><div class="track-box"><div class="days" data-days></div></div><span>{{ t("schedules.next_action") }}</span></div>
+    {% for a in plan.week %}
+    <article class="week-row" data-plan-item data-kinds="{{ a.kinds }}" data-text="{{ a.search }}">
+      <h3><span class="state state-{{ a.state }}" title="{{ state_word(a.state) }}">{{ icon(STATE_ICONS[a.state], "state-icon") }}<span class="visually-hidden">{{ state_word(a.state) }}</span></span> <span>{{ a.name }} <small>{{ a.cluster }}</small></span></h3>
+      <div class="track-box"><ul class="track" data-ticks aria-label="{{ t("schedules.off_times") }}">
+        {% for b in a.bars %}<li class="off-time" style="left: {{ b.left }}%; width: {{ b.width }}%">
+          {% if b.start and b.end %}<span class="off-long">{{ moment(b.start, "hour") }} – {{ moment(b.end, "hour") }}</span><span class="off-short" aria-hidden="true">{{ moment(b.start, "short") }}–{{ moment(b.end, "short") }}</span>
+          {% elif b.start %}<span class="off-long">{{ t("schedules.from") }} {{ moment(b.start, "hour") }}</span>
+          {% elif b.end %}<span class="off-long">{{ t("schedules.until") }} {{ moment(b.end, "hour") }}</span>
+          {% else %}<span class="off-long">{{ t("schedules.whole_week") }}</span>{% endif %}
+        </li>{% endfor %}
+      </ul></div>
+      <p class="next">{% if a.next %}{{ action(a.next.action) }} <span data-rel="{{ a.next.at }}"></span>{% elif a.paused %}{{ t("schedules.none_paused") }}{% else %}{{ t("schedules.no_change") }}{% endif %}</p>
+    </article>
+    {% else %}<p class="empty">{{ t("schedules.no_app") }}</p>{% endfor %}
+  </section>
+
+  <section class="panel agenda" aria-labelledby="agenda-title">
+    <h2 id="agenda-title">{{ icon("schedule") }} {{ t("schedules.detail") }}</h2>
+    <div data-agenda data-max="{{ plan.shown_runs }}">
+    {% for x in plan.runs %}
+    <div class="run" data-plan-item data-kinds="{{ x.rule.kind }}" data-text="{{ x.rule.search }}" data-at="{{ x.at }}"{% if loop.index > plan.shown_runs %} hidden{% endif %}>
+      <strong>{{ moment(x.at, "hour") }}</strong>{{ action(x.rule.action) }}<div>{{ chips(x.rule.apps) }}</div><small data-rel="{{ x.at }}"></small>
+    </div>
+    {% else %}<p class="empty">{{ t("schedules.no_change") }}</p>{% endfor %}
+    </div>
+  </section>
+
+  <section class="panel rules" aria-labelledby="rules-title">
+    <h2 id="rules-title">{{ icon("list") }} {{ t("schedules.rules") }}</h2>
+    <div class="rule rule-head" aria-hidden="true"><span>{{ t("history.action") }}</span><span>{{ t("schedules.when") }}</span><span>{{ t("schedules.next") }}</span><span>{{ t("about.apps") }}</span><span>{{ t("schedules.options") }}</span></div>
+    {% for r in plan.rules %}
+    <article class="rule" data-plan-item data-rule="{{ r.name }}" data-kinds="{{ r.kind }}" data-text="{{ r.search }}">
+      <div>{{ action(r.action) }}</div>
+      <div class="rule-when"><h3>{{ r.text or r.cron }}</h3><small>{{ r.name }} · {% if r.text %}<code>{{ r.cron }}</code> · {% endif %}{{ r.timezone }}</small></div>
+      <div class="rule-next">{% if r.times %}{{ moment(r.times[0], "day") }} <small data-rel="{{ r.times[0] }}"></small>{% else %}<span class="hint">{{ t("schedules.none_paused") }}</span>{% endif %}</div>
+      <div>{% if r.apps %}{{ chips(r.apps) }}{% else %}<span class="hint">{{ t("schedules.no_app") }}</span>{% endif %}</div>
+      <div class="rule-options">{% if r.paused %}<span class="badge badge-readonly">{{ icon("pause") }} {{ t("schedules.paused") | capitalize }}</span>{% endif %}{% if not r.force %}<span class="badge badge-warn" title="{{ t("schedules.not_forced_hint") }}">{{ icon("shield") }} {{ t("schedules.not_forced") }}</span>{% endif %}</div>
+    </article>
+    {% endfor %}
+  </section>
+</div>
+<p class="hint">{{ t("schedules.hint") }}</p>
 {% else %}<p class="empty">{{ t("schedules.empty") }} <a href="https://github.com/Arcanexus/kube-power/wiki/Schedules" target="_blank" rel="noopener">{{ t("about.docs") }}</a></p>{% endif %}
 {% endblock %}

@@ -72,10 +72,21 @@ A rule goes through the same steps and the same checks as a click ([how apps are
 
 ## In the UI
 
-The calendar icon opens the rules: when in plain words, the next three runs (in the time zone of your browser) and the apps they act
-on now. The detail panel of an app shows its next scheduled actions. Someone whose role is limited to some clusters only sees the rules
-that act on an app of those clusters.
+The calendar icon opens the Schedules page. Three views of the same rules, the last one chosen is remembered by the browser:
 
-![Schedules](images/schedules.png)
+- **Week**: one line per app, red when the rules keep it off, over the next 7 days (3 on a phone), with its next action. It is a
+  forecast, from the state of the app now: a click, or a stop given up because a job runs, changes it.
+- **Agenda**: the next 8 runs, day by day, beside the rules.
+- **Table**: the rules alone: when in plain words, the next run, the apps they act on now, paused or `force: false`.
+
+The search (rule, app, cluster, category) and the filter (stops, starts, paused) apply to the three views. The days and the hours are
+in the time zone of your browser; the text of a rule is in the time zone of the rule. The detail panel of an app shows its next
+scheduled actions. Someone whose role is limited to some clusters only sees the rules that act on an app of those clusters.
+
+![Schedules, week](images/schedules.png)
+
+![Schedules, agenda](images/schedules-agenda.png)
+
+![Schedules, table](images/schedules-table.png)
 
 `GET /api/schedules` gives the same ([API](api.md)).

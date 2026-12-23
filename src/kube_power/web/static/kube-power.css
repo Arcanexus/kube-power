@@ -193,6 +193,64 @@ main:focus { outline: none; }
 .about-grid dt { color: var(--kp-muted); }
 .about-grid dd { margin: 0; overflow-wrap: anywhere; }
 
+/* Schedules: the week of each app, the agenda, the rules. The chosen view is on .plan. */
+.plan { display: grid; gap: var(--kp-gap); align-items: start; margin-bottom: 1rem; }
+.plan > * { min-width: 0; margin: 0; }
+.plan:not([data-plan="week"]) .week, .plan:not([data-plan="agenda"]) .agenda { display: none; }
+.plan-views { margin-left: auto; }
+.toolbar:has(.plan-views) input[type="search"] { width: 14.5rem; }
+.panel { overflow: hidden; background: var(--kp-surface); border: 1px solid var(--kp-line); border-radius: var(--kp-radius-lg); box-shadow: var(--kp-shadow); }
+.panel h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .55rem; margin: 0; padding: .9rem 1.1rem; }
+.panel h2 > .icon { color: var(--kp-accent); }
+.panel h3 { margin: 0; font-size: .95rem; }
+.panel article { border: 0; border-top: 1px solid var(--kp-line); border-radius: 0; box-shadow: none; }
+.panel > .empty { margin: 0; padding: 1rem 1.1rem; }
+.panel small { color: var(--kp-muted); font-weight: 500; }
+.action { display: inline-flex; align-items: center; gap: .35rem; min-height: 1.75rem; padding: 0 .65rem; border-radius: 1rem; font-size: .82rem; font-weight: 600; white-space: nowrap; }
+.action .icon { width: .95rem; height: .95rem; }
+.action-stop { background: var(--kp-err-soft); color: var(--kp-err); }
+.action-start { background: var(--kp-ok-soft); color: var(--kp-ok); }
+.app-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.app-chips li { padding: .15rem .55rem; border-radius: .4rem; background: var(--kp-code-bg); font-size: .82rem; font-weight: 600; overflow-wrap: anywhere; }
+.more summary { min-height: 1.75rem; color: var(--kp-accent); font-size: .82rem; font-weight: 600; cursor: pointer; }
+.legend { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; color: var(--kp-muted); font-size: .82rem; font-weight: 500; }
+.key { width: 1.1rem; height: .7rem; margin-left: .5rem; border: 1px solid var(--kp-ok-line); border-radius: 3px; background: var(--kp-ok-soft); }
+.key-off { border-color: var(--kp-danger-bg); background: var(--kp-danger-bg); }
+.week-row { display: grid; grid-template-columns: 11rem minmax(0, 1fr) 13.5rem; gap: .4rem 1.1rem; align-items: center; padding: .6rem 1.1rem; }
+.week-row h3 { display: flex; align-items: center; gap: .55rem; overflow-wrap: anywhere; }
+.week-row h3 > span:last-child, .week-row h3 small { min-width: 0; display: block; }
+.week-row .next { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin: 0; color: var(--kp-muted); font-size: .82rem; }
+.week-head, .rule-head { padding-top: .35rem; padding-bottom: .35rem; color: var(--kp-muted); font-size: .82rem; font-weight: 600; }
+.track-box { overflow: hidden; border-radius: .5rem; }
+.days, .track { position: relative; height: 2.25rem; margin: 0; padding: 0; list-style: none; }
+.days { height: 1.4rem; }
+.days span { position: absolute; padding-left: .35rem; border-left: 1px solid var(--kp-line-strong); overflow: hidden; white-space: nowrap; }
+.track { background: var(--kp-ok-soft); }
+.track .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--kp-line-strong); }
+.off-time { position: absolute; top: .3rem; bottom: .3rem; display: flex; align-items: center; justify-content: center; min-width: 3px; overflow: hidden; border-radius: .35rem; background: var(--kp-danger-bg); color: #fff; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; container-type: inline-size; }
+.off-short { display: none; font-size: .7rem; }
+@container (max-width: 6.2rem) { .off-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .off-short { display: inline; } }
+@container (max-width: 2.2rem) { .off-short { display: none; } }
+.narrow { display: none; }
+.day { padding: .45rem 1.1rem; border-top: 1px solid var(--kp-line); background: var(--kp-bg); }
+.run { display: grid; grid-template-columns: 4.6rem 7.5rem minmax(0, 1fr) auto; gap: .35rem .75rem; align-items: center; padding: .6rem 1.1rem; border-top: 1px solid var(--kp-line); }
+.run strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run .action, .rule .action { justify-self: start; }
+.rule { display: grid; grid-template-columns: 7.5rem minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.4fr) 13rem; gap: .35rem 1.1rem; align-items: center; padding: .7rem 1.1rem; }
+.rule[data-kinds="paused"] { background: var(--kp-off-soft); }
+.rule :is(.rule-when, .rule-next) small { display: block; overflow-wrap: anywhere; }
+.rule code { white-space: nowrap; }
+.rule-next time { font-weight: 600; }
+.rule-options { display: flex; flex-wrap: wrap; gap: .35rem; }
+.rule-options .badge { min-height: 1.6rem; }
+.rule-options .icon { width: .9rem; height: .9rem; }
+@media (min-width: 1000px) { .plan[data-plan="agenda"] { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } .plan[data-plan="agenda"] > [data-plan-none] { grid-column: 1 / -1; } }
+/* The rules one under the other: beside the agenda, and on small screens */
+.plan[data-plan="agenda"] .rule-head { display: none; }
+.plan[data-plan="agenda"] .rule { grid-template-columns: 7.5rem minmax(0, 1fr); }
+.plan[data-plan="agenda"] .rule > :not(:first-child) { grid-column: 2; }
+.rule-options:empty { display: none; }
+
 /* States: a shape and a word for each */
 .state { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; white-space: nowrap; }
 .state-on { color: var(--kp-ok); }
@@ -398,6 +456,17 @@ button.block:hover { filter: none; }
 /* Tablets: the icons of the header without their words */
 @media (max-width: 900px) { .brand span, .live [data-live-text], .user-menu .user-name { display: none; } }
 
+@media (max-width: 1240px) { .plan-views { order: 1; } .toolbar:has(.plan-views) .filters { order: 2; width: 100%; } }
+@media (max-width: 1000px) {
+  .rule-head { display: none; }
+  .rule { grid-template-columns: 7.5rem minmax(0, 1fr); }
+  .rule > :not(:first-child) { grid-column: 2; }
+  /* the name and the next action over the week */
+  .week-head > span { display: none; }
+  .week-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .week-row .track-box { grid-area: 2 / 1 / 3 / 3; }
+}
+
 /* Phones: the views become a bottom tab bar, the table a list */
 @media (max-width: 420px) {
   .off-row.off-row > :is(.state, .frees) { grid-column: 1 / 3; }
@@ -415,6 +484,21 @@ button.block:hover { filter: none; }
   .about-hero .badge-version { margin-left: 0; }
   .toolbar .filters, .toolbar .seg, .filters input[type="search"] { width: 100%; }
   .toolbar .seg button { padding: 0 .4rem; }
+  .seg:has([data-plan-kind]) { flex-wrap: wrap; }
+  .seg button[data-plan-kind] { flex: 1 1 40%; }
+  .rule, .plan[data-plan="agenda"] .rule { grid-template-columns: minmax(0, 1fr); }
+  .rule > :not(:first-child), .plan[data-plan="agenda"] .rule > :not(:first-child) { grid-column: 1; }
+  .plan-views { margin-left: 0; }
+  .toolbar:has(.plan-views) input[type="search"] { width: 100%; }
+
+  /* the week: three days */
+  .wide { display: none; }
+  .narrow { display: inline; }
+  .legend { width: 100%; margin: 0; }
+  .legend .key:first-child { margin: 0; }
+  .week-row .days, .week-row .track { width: calc(100% * 7 / 3); }
+  .run { grid-template-columns: 4.4rem minmax(0, 1fr) auto; }
+  .run > div { grid-area: 2 / 2 / 3 / 4; }
   .toolbar label:has(> input) { width: 100%; } .toolbar label > input { flex: 1; min-width: 0; }
   .filters-more label { flex: 1 1 9.5rem; } .filters-more select { flex: 1; min-width: 0; width: 100%; }
   .cards { grid-template-columns: minmax(0, 1fr); }

@@ -9,7 +9,7 @@ from kube_power.actions import Actions
 from kube_power.config import ScheduleRule, SchedulesSettings, Settings, _build, check_schedules
 from kube_power.history import Entry
 from kube_power.model import AppState
-from kube_power.schedule import Scheduler, covers, due, upcoming
+from kube_power.schedule import Scheduler, covers, due, forecast, upcoming
 from kube_power.state import EventHub, StateCache
 from test_api import Cluster, Registry, _app, _settings, _sources
 
@@ -107,6 +107,24 @@ def test_matches():
     assert covers(rule(apps=["imm*"]), immich) and not covers(rule(apps=["web"]), immich)
     assert covers(rule(apps=[], categories=["photos"]), immich) and not covers(rule(categories=["media"]), immich)
     assert covers(rule(clusters=["k*"]), immich) and not covers(rule(clusters=["lab"]), immich)
+
+
+def test_forecast():
+    now, week = T23 - timedelta(hours=1), T23 + timedelta(days=2)
+    night, morning = rule(), rule("morning", "start", "0 7 * * *")
+    immich = World([]).cache.get("k3s", "immich")
+
+    def seen(app, *rules):
+        return [(at - T23, on) for at, on in forecast(app, list(rules), "Europe/Paris", now, week)]
+
+    hours = [(timedelta(hours=h), on) for h, on in ((0, False), (8, True), (24, False), (32, True), (48, False))]
+    assert seen(immich, night, morning) == hours
+    assert seen(immich, rule(paused=True), morning) == []  # already on
+    assert seen(immich, night, rule("last", "start")) == []  # the last of the list
+    off = World([], _with_state("off", "alex")).cache.get("k3s", "immich")
+    assert seen(off, night, morning) == hours[1:]
+    polite = rule("morning", "start", "0 7 * * *", force=False)
+    assert seen(off, polite) == [] and seen(immich, night, polite) == hours
 
 
 # --- settings -------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import json
 import re
 from datetime import UTC, datetime
 from html.parser import HTMLParser
+from types import SimpleNamespace
 
 import pytest
 from cronsim import CronSim
@@ -11,7 +12,7 @@ from kube_power import annotations as ann
 from kube_power.config import ScheduleRule, SchedulesSettings
 from kube_power.history import Entry
 from kube_power.resources import requests_annotation
-from kube_power.web import i18n
+from kube_power.web import i18n, planning
 from kube_power.web.cron_text import describe
 from test_api import BOB, FakeHistory, _app, _bob, _client, _settings, _sources
 
@@ -444,7 +445,11 @@ def test_schedules_page():
         assert "Europe/Paris" in page and "*/5 7 * * *" in page and page.count("respecte ce qui a été fait à la main") == 1
         assert "en pause" in page and "aucune application pour l" in page
         assert "argocd <small>" not in page and "immich <small>k3s</small>" in page  # protected: never stopped
-        assert page.count("<time datetime=") == 6  # 3 for each rule that is not paused
+        agenda = page[page.index("data-agenda") : page.index('aria-labelledby="rules-title"')]
+        assert agenda.count('class="run"') == 16 and agenda.count(" hidden>") == 8  # 8 of each rule that is not paused
+        week = page[page.index('aria-labelledby="week-title"') : page.index("data-agenda")]
+        assert "argocd" not in week and week.count("<article") == 3 and "off-time" in week
+        assert page.count('data-kinds="paused"') == 1 and "Aucune règle ne correspond" in page
         k3s = c.get("/schedules?cluster=k3s").text
         assert 'data-rule="night"' in k3s and 'data-rule="lab-morning"' not in k3s and "web <small>" not in k3s
         assert 'href="schedules?cluster=k3s"' in k3s
@@ -463,6 +468,33 @@ def test_detail_only_announces_a_start_that_will_happen(by, force, shown):
     c, _ = _client(_scheduled(morning), sources)
     with c:
         assert ("démarrage par la règle morning" in c.get("/apps/k3s/immich").text) is shown
+
+
+def test_schedules_week_and_rules_of_many_apps():
+    sources = _sources()
+    sources["k3s"].objects["Application"] += [_app(f"app-{i}", "immich") for i in range(8)]
+    rules = [
+        ScheduleRule(name="stop", action="stop", cron="0 20 * * *", apps=["immich", "app-*"], timezone="UTC"),
+        ScheduleRule(name="start", action="start", cron="0 8 * * *", apps=["immich"], timezone="UTC"),
+        ScheduleRule(name="late", action="stop", cron="0 6 1 1 *", apps=["n8n"], timezone="UTC"),
+    ]
+    c, _ = _client(_scheduled(*rules), sources)
+    with c:
+        request = SimpleNamespace(app=c.app)
+        now = datetime(2026, 12, 23, 12, tzinfo=UTC)
+        plan = planning.view(request, ["k3s", "lab"], False, now)
+        week = {a["name"]: a for a in plan["week"]}
+        assert [b["start"] for b in week["immich"]["bars"]][:2] == ["2026-12-23T20:00:00Z", "2026-12-24T20:00:00Z"]
+        assert week["immich"]["bars"][0] == {
+            "left": 4.762,
+            "width": 7.143,
+            "start": "2026-12-23T20:00:00Z",
+            "end": "2026-12-24T08:00:00Z",
+        }
+        assert week["app-1"]["bars"][0]["end"] == "" and len(week["app-1"]["bars"]) == 1
+        assert week["n8n"]["bars"] == []
+        assert plan["runs"][0]["at"] == "2026-12-23T20:00:00Z" and plan["counts"] == {"stop": 2, "start": 1, "paused": 0}
+        assert "+ 3 autres" in c.get("/schedules").text
 
 
 def test_schedules_page_without_rule():

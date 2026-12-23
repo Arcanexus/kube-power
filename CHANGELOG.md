@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Schedules page: three views to switch between, **Week** (when each app will be off), **Agenda** (the next runs, day by day) and
+  **Table** (the rules), with colors and icons for stops and starts, a search and a filter ([schedules](docs/schedules.md#in-the-ui)).
+
 ### Changed
 
 - **Schedule rules always run, whatever was done before**: a start also turns on the apps someone turned off by hand, and a stop or a
