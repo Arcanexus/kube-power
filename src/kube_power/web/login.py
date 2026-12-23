@@ -39,12 +39,15 @@ current: ContextVar[tuple[bool, User | None]] = ContextVar("kube_power_user", de
 
 
 # Requests that change something, and the permission each one needs. Any other one needs every permission (admin).
-ACTION_PATHS = [(re.compile(r"/api/clusters/[^/]+/apps/[^/]+/(stop|start)"), ("power",))]
+ACTION_PATHS = [
+    (re.compile(r"/api/clusters/[^/]+/apps/[^/]+/(stop|start)"), ("power",)),
+    (re.compile(r"/api/notifications/test"), ("settings",)),
+]
 
 
 def required_permissions(method: str, path: str, query) -> tuple[str, ...]:
     """What a request needs besides a login: nothing for the pages and reads, `power` to stop and start an app,
-    `logs` for the logs, every permission (admin) for any other change."""
+    `settings` to test the notifications, `logs` for the logs, every permission (admin) for any other change."""
     if method not in SAFE_METHODS:
         if path in ("/logout", "/login"):
             return ()

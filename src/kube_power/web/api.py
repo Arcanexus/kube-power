@@ -262,6 +262,15 @@ async def schedules(request: Request) -> list[dict]:
     return found
 
 
+@router.post("/api/notifications/test")
+async def test_notifications(request: Request):
+    """One message to each target, at once: what each one answered."""
+    notifier = request.app.state.notifier
+    if not notifier.settings.targets:
+        return JSONResponse({"error": "no notification target in the configuration"}, 409)
+    return await notifier.test()
+
+
 @router.get("/api/history")
 async def history(request: Request, cluster: str | None = None, app: str | None = None, user: str | None = None) -> list[dict]:
     store = request.app.state.history

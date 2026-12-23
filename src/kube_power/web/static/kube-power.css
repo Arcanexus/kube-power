@@ -183,12 +183,17 @@ main:focus { outline: none; }
 .about-hero h1 { margin: 0 0 .25rem; }
 .about-hero p { margin: 0; color: var(--kp-muted); }
 .badge-version { margin-left: auto; padding: .2rem .75rem; background: var(--kp-accent-soft); color: var(--kp-accent); font-size: .95rem; white-space: nowrap; }
-.about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr)); gap: var(--kp-gap); margin: var(--kp-gap) 0; }
+.about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(28rem, 100%), 1fr)); gap: var(--kp-gap); margin: var(--kp-gap) 0; }
 .about-grid article { min-width: 0; padding: 1rem 1.25rem; }
 .about-grid h2 { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
 .about-links { margin: 0; padding: 0; list-style: none; }
 .about-links a { display: flex; align-items: center; gap: .6rem; min-height: var(--kp-touch); }
 .about-grid dl { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .6rem .75rem; margin: 0; }
+.about-grid .targets { margin: 0 0 .75rem; padding: 0; list-style: none; }
+.about-grid .targets li { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.targets :is([data-target], time) { font-size: .9rem; }
+.targets [data-target] { display: block; }
+.targets time { color: var(--kp-muted); }
 .about-grid h2 .badge { min-height: 0; line-height: 1.4; }
 .about-grid dt { color: var(--kp-muted); }
 .about-grid dd { margin: 0; overflow-wrap: anywhere; }

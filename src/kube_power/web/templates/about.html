@@ -29,6 +29,20 @@
       <dt>{{ t("about.api") }}</dt><dd><a href="api/docs">{{ t("about.api_link") }}</a></dd>
     </dl>
   </article>
+  {% if show_targets %}
+  <article aria-labelledby="about-notifications">
+    <h2 id="about-notifications">{{ icon("bell") }} {{ t("about.notifications") }}</h2>
+    {% if targets %}
+    <ul class="targets">
+      {% for target, last in targets %}
+      <li><strong>{{ target.name }}</strong> <small>{{ target.type }}</small>
+        <span data-target="{{ target.name }}">{% if not last %}<span class="hint">{{ t("about.no_message") }}</span>{% elif last.ok %}{{ t("js.notify_sent") }}{% else %}{{ t("js.notify_failed", error=last.error) }}{% endif %}</span>{% if last %} <time datetime="{{ last.at }}">{{ last.at | when }}</time>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    <button type="button" class="outline small" data-notify-test>{{ t("about.test") }}</button>
+    {% else %}<p class="hint">{{ t("about.no_target") }} <a href="{{ repo }}/wiki/Notifications" target="_blank" rel="noopener">{{ t("about.docs") }}</a></p>{% endif %}
+  </article>
+  {% endif %}
   <article aria-labelledby="about-license">
     <h2 id="about-license">{{ icon("clipboard-check") }} {{ t("about.license") }}</h2>
     <dl>

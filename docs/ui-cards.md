@@ -82,7 +82,8 @@ automatic theme (the one of the system), the language, and logs out.
 
 The version is at the bottom of every page, with a link to the **About** page (also in the user menu): the official
 links (source code, website, documentation, releases, issues, vulnerability reports), what this instance runs (version,
-start date, clusters, apps, API reference), the license, the image and chart, and the main components.
+start date, clusters, apps, API reference), the license, the image and chart, and the main components. With the `settings`
+permission, it also lists the [notification targets](notifications.md) with the result of their last message, and sends them a test.
 
 ![About page](images/about.png)
 

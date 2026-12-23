@@ -33,6 +33,7 @@ def test_required_permissions():
     assert required_permissions("POST", "/api/clusters/k3s/apps/immich/stop", {}) == ("power",)
     assert required_permissions("POST", "/api/clusters/k3s/apps/immich/start", {}) == ("power",)
     assert required_permissions("POST", "/api/clusters/k3s/apps/immich/delete", {}) == ("power", "profiles", "logs", "settings")
+    assert required_permissions("POST", "/api/notifications/test", {}) == ("settings",)
     assert required_permissions("POST", "/logout", {}) == ()
     assert required_permissions("GET", "/api/apps", {}) == ()
     assert required_permissions("GET", "/api/logs", {}) == ("logs",)
