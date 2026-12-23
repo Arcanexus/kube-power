@@ -66,6 +66,38 @@
 {{- end }}
 {{- $_ := set $config "auth" $auth }}
 {{- end }}
+{{- /* Notifications: the URLs and tokens that are secrets are mounted too, and never written here by mistake */ -}}
+{{- with .Values.notifications }}
+{{- if .targets }}
+{{- $targets := list }}
+{{- range $i, $t := .targets }}
+{{- $name := required (printf "notifications.targets[%d].name is required" $i) $t.name }}
+{{- $type := required (printf "notifications.targets[%d].type is required (ntfy, discord, telegram or webhook)" $i) $t.type }}
+{{- range $key := keys $t }}
+{{- if not (has $key (list "name" "type" "url" "topic" "chatId" "existingSecret" "urlKey" "tokenKey")) }}
+{{- fail (printf "notifications.targets[%d]: unknown key %s (a URL or a token that is a secret goes in existingSecret, with urlKey or tokenKey)" $i $key) }}
+{{- end }}
+{{- end }}
+{{- $urlKey := $t.urlKey | default (ternary "url" "" (eq $type "discord")) }}
+{{- $tokenKey := $t.tokenKey | default (ternary "token" "" (eq $type "telegram")) }}
+{{- if and (or $urlKey $tokenKey) (not $t.existingSecret) }}
+{{- fail (printf "notifications.targets[%d].existingSecret is required (Secret holding the URL or the token)" $i) }}
+{{- end }}
+{{- if and (eq $type "discord") $t.url }}
+{{- fail (printf "notifications.targets[%d].url: the URL of a Discord webhook is a secret, put it in existingSecret (key url)" $i) }}
+{{- end }}
+{{- $target := dict "name" $name "type" $type }}
+{{- with $t.url }}{{ $_ := set $target "url" . }}{{ end }}
+{{- with $t.topic }}{{ $_ := set $target "topic" (toString .) }}{{ end }}
+{{- /* a number of YAML is a float here, which would be written -1.001e+12 */ -}}
+{{- with $t.chatId }}{{ $_ := set $target "chatId" (ternary . (printf "%d" (int64 .)) (kindIs "string" .)) }}{{ end }}
+{{- with $urlKey }}{{ $_ := set $target "urlFile" (printf "/etc/kube-power/notifications/%d/%s" $i .) }}{{ end }}
+{{- with $tokenKey }}{{ $_ := set $target "tokenFile" (printf "/etc/kube-power/notifications/%d/%s" $i .) }}{{ end }}
+{{- $targets = append $targets $target }}
+{{- end }}
+{{- $_ := set $config "notifications" (dict "language" (.language | default "en") "targets" $targets) }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

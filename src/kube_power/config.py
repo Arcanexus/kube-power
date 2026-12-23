@@ -344,6 +344,34 @@ class SchedulesSettings:
 
 
 @dataclass
+class NotificationTarget:
+    """Where the problems are sent (notify.py). The secrets are read from files (mounted Secrets) at each send."""
+
+    name: str = ""
+    type: str = ""  # one of NOTIFICATION_TYPES
+    url: str = ""  # ntfy: the server; webhook: where to POST; telegram: another Bot API server than Telegram's
+    url_file: str = ""  # discord and webhook: a URL that is a secret
+    topic: str = ""  # ntfy
+    chat_id: str | int = ""  # telegram
+    token_file: str = ""  # ntfy, telegram (of the bot) and webhook
+
+
+# type: (the keys it needs, the ones it may have). A tuple in the first: one of them, not both.
+NOTIFICATION_TYPES: dict[str, tuple[tuple, tuple]] = {
+    "ntfy": (("url", "topic"), ("token_file",)),
+    "discord": (("url_file",), ()),
+    "telegram": (("token_file", "chat_id"), ("url",)),
+    "webhook": ((("url", "url_file"),), ("token_file",)),
+}
+
+
+@dataclass
+class NotificationsSettings:
+    language: str = "en"
+    targets: list[NotificationTarget] = field(default_factory=list)
+
+
+@dataclass
 class Settings:
     logs: LogsSettings = field(default_factory=LogsSettings)
     # Names of Applications that never get a switch, added to argocd and kube-power.
@@ -360,6 +388,8 @@ class Settings:
     history_size: int = 100
     # Stops and starts at given times.
     schedules: SchedulesSettings = field(default_factory=SchedulesSettings)
+    # Who to tell when a stop or a start fails, or when a rule gives up.
+    notifications: NotificationsSettings = field(default_factory=NotificationsSettings)
     # Addresses or networks whose X-Forwarded-Proto and X-Forwarded-For are believed (the ingress controller): they say
     # whether the browser uses https and who logs in. "*": anyone.
     trusted_proxies: list[str] = field(default_factory=lambda: list(PRIVATE_NETWORKS))
@@ -413,6 +443,7 @@ def load_settings(path: str | None = None) -> Settings:
     check_limits(settings)
     check_proxies(settings.trusted_proxies)
     check_schedules(settings.schedules)
+    check_notifications(settings.notifications)
     check_auth(settings.auth)
     return settings
 
@@ -533,6 +564,37 @@ def check_schedules(schedules: SchedulesSettings) -> None:
             raise ValueError(f'{key}: say which apps with apps, categories or clusters (apps: ["*"] for all of them)')
         if not isinstance(rule.force, bool) or not isinstance(rule.paused, bool):
             raise ValueError(f"{key}: force and paused are true or false, without quotes")
+
+
+def _camel(name: str) -> str:
+    return re.sub(r"_(\w)", lambda m: m[1].upper(), name)
+
+
+def check_notifications(notifications: NotificationsSettings) -> None:
+    """Each target has a name of its own, a known type and the keys of that type. The errors never show a value: it
+    may be a secret written at the wrong place."""
+    from kube_power.web.i18n import LOCALES  # here: a language is a file of texts, and i18n is a module of the web app
+
+    if notifications.language not in LOCALES:
+        raise ValueError(f"notifications.language {notifications.language!r}, expected one of {', '.join(LOCALES)}")
+    names = [t.name for t in notifications.targets]
+    if not all(isinstance(n, str) and n for n in names) or len(set(names)) != len(names):
+        raise ValueError("notifications.targets: give each target a name, and each name once")
+    for target in notifications.targets:
+        key = f"notifications.targets {target.name!r}"
+        if target.type not in NOTIFICATION_TYPES:
+            raise ValueError(f"{key}: type {target.type!r}, expected one of {', '.join(NOTIFICATION_TYPES)}")
+        needed, optional = NOTIFICATION_TYPES[target.type]
+        given = [f.name for f in fields(target) if f.name not in ("name", "type") and getattr(target, f.name) not in ("", None)]
+        for need in needed:
+            choice = need if isinstance(need, tuple) else (need,)
+            if len([k for k in choice if k in given]) != 1:
+                raise ValueError(f"{key}: {target.type} needs {' or '.join(map(_camel, choice))}")
+        known = {k for need in needed for k in (need if isinstance(need, tuple) else (need,))} | set(optional)
+        if extra := [_camel(k) for k in given if k not in known]:
+            raise ValueError(f"{key}: {', '.join(extra)} is not for {target.type}")
+        if target.url and not re.match(r"https?://[^/\s]+", str(target.url)):
+            raise ValueError(f"{key}: url is not an http(s) URL")
 
 
 def check_auth(auth: AuthSettings) -> None:

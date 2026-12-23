@@ -16,6 +16,7 @@ from kube_power.auth import Authenticator
 from kube_power.config import Settings
 from kube_power.history import History
 from kube_power.kubeops import KubeOps
+from kube_power.notify import Notifier
 from kube_power.power import PowerExecutor
 from kube_power.schedule import Scheduler
 from kube_power.state import StateCache
@@ -37,13 +38,16 @@ def create_app(
     """`executor` makes the executor of an action from the KubeOps of its cluster; `background` runs the watches
     of the cache and the schedule rules for the life of the app (off in tests, which feed the cache themselves)."""
 
-    actions = Actions(cache, settings, executor or (lambda ops: PowerExecutor(ops, history=history)))
+    notifier = Notifier(settings.notifications, settings.auth.url)
+    actions = Actions(cache, settings, executor or (lambda ops: PowerExecutor(ops, history=history)), notifier.add)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         loops = [asyncio.create_task(cache.run())] if background else []
         if background and settings.schedules.rules:
             loops.append(asyncio.create_task(Scheduler(settings, cache, actions, history).run()))
+        if background and settings.notifications.targets:
+            loops.append(asyncio.create_task(notifier.run()))
         yield
         for running in [*loops, *actions.tasks]:
             running.cancel()
@@ -54,7 +58,7 @@ def create_app(
         title="kube-power", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json"
     )
     app.state.settings, app.state.cache, app.state.history = settings, cache, history
-    app.state.actions = actions
+    app.state.actions, app.state.notifier = actions, notifier
     app.include_router(api.router)
     ui.mount(app)
     add_csrf_protection(app)

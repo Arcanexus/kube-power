@@ -24,6 +24,9 @@ trustedProxies: [127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.
 schedules:                     # stops and starts at given times, see the Schedules page
   timezone: Europe/Paris
   rules: []                    # name, action (stop, start), cron or at, until, timezone, apps, categories, clusters, force, paused
+notifications:                 # messages when something fails, see the Notifications page
+  language: en
+  targets: []                  # name, type (ntfy, discord, telegram, webhook), url, urlFile, topic, chatId, tokenFile
 clusters:
   inCluster: true              # the cluster kube-power runs in
   inClusterName: in-cluster
@@ -130,6 +133,18 @@ schedules:
 ```
 
 Every key, the crontab format, what a rule does and how rules combine: [schedules](schedules.md).
+
+## Notifications
+
+```yaml
+notifications:
+  language: en
+  targets:
+    - {name: phone, type: ntfy, url: https://ntfy.sh, topic: a-name-nobody-can-guess, tokenFile: /etc/kube-power/notifications/0/token}
+```
+
+With the chart, set them under `notifications` at the top of the values: it mounts the Secrets and writes the paths. Every type and its keys:
+[notifications](notifications.md).
 
 ## A typical list of protected apps
 

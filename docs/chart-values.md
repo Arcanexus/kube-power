@@ -27,6 +27,8 @@ same thing.
 | `clusters` | `[]` | Other clusters, as in kube-tower: `name` with `server` and `config` or `kubeconfig` (the chart creates the Secret), or `existingSecret` |
 | `clusters[].argocd.url` / `.namespace` / `.cluster` | `""` / `argocd` / `""` | Argo CD of that cluster; `cluster`: its Applications are in the Argo CD of another registered cluster |
 | `clusters[].prometheus.url` / `.existingSecret` / `.key` | `""` / `""` / `authorization` | Prometheus of that cluster, and the Secret holding its `Authorization` header |
+| `notifications.language` | `en` | Language of the messages, `en` or `fr` |
+| `notifications.targets[]` | `[]` | Who gets a message when something fails: `name`, `type` (`ntfy`, `discord`, `telegram`, `webhook`), `url`, `topic`, `chatId`, `existingSecret`, `urlKey`, `tokenKey`, see [notifications](notifications.md) |
 | `auth.enabled` | `true` | Login on the UI and the API, see [authentication](authentication.md) |
 | `auth.admin` | `true` | Built-in `admin` account, password in the auth Secret |
 | `auth.users[]` | `[]` | Local accounts: `name`, `role`, `existingSecret`, `passwordKey` |
@@ -46,7 +48,7 @@ same thing.
 | `networkPolicy.enabled` | `false` | NetworkPolicy of the pod |
 | `networkPolicy.ingressNamespace` | `kube-system` | The only namespace that reaches the web port (the ingress controller) |
 | `networkPolicy.prometheusNamespace` | `monitoring` | The only namespace that reaches the metrics port |
-| `networkPolicy.egress.ports` / `.to` / `.extra` | 443, 6443, 9090 / `[]` / `[]` | Where the pod may go (API servers, Prometheus, OIDC provider) |
+| `networkPolicy.egress.ports` / `.to` / `.extra` | 443, 6443, 9090 / `[]` / `[]` | Where the pod may go (API servers, Prometheus, OIDC provider, notification targets) |
 | `podSecurityContext` / `securityContext` | user 65532, read-only root filesystem, no capability | Security of the pod; `/tmp` is an `emptyDir`, nothing else is writable |
 | `resources` | requests 50m, 96Mi; limit 256Mi | Resources of the pod |
 | `startupProbe` / `livenessProbe` / `readinessProbe` | see values | `/healthz`, and `/readyz` (every cluster listed once) |
