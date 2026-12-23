@@ -326,8 +326,9 @@ class ScheduleRule:
     apps: list[str] = field(default_factory=list)
     categories: list[str] = field(default_factory=list)
     clusters: list[str] = field(default_factory=list)
-    # start only: also the apps someone turned off by hand, not only those a rule turned off.
-    force: bool = False
+    # false: leave what someone did by hand (a start only turns on what a rule turned off, and an app left in error
+    # or interrupted by someone is theirs to look at).
+    force: bool = True
     paused: bool = False
 
 
@@ -477,8 +478,8 @@ def check_schedules(schedules: SchedulesSettings) -> None:
             raise ValueError(f"{key}: apps, categories and clusters are each a list of names ([immich, lab-*])")
         if not any(targets):
             raise ValueError(f'{key}: say which apps with apps, categories or clusters (apps: ["*"] for all of them)')
-        if rule.force and rule.action != "start":
-            raise ValueError(f"{key}: force is for a start (also turn on what someone turned off by hand)")
+        if not isinstance(rule.force, bool) or not isinstance(rule.paused, bool):
+            raise ValueError(f"{key}: force and paused are true or false, without quotes")
 
 
 def check_auth(auth: AuthSettings) -> None:

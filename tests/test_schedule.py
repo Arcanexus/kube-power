@@ -135,7 +135,8 @@ def test_settings():
         ({"apps": []}, "apps, categories or clusters"),
         ({"apps": "immich"}, "list of names"),
         ({"timezone": "Europe/Pari"}, "time zone"),
-        ({"force": True}, "force"),
+        ({"force": "false"}, "true or false"),
+        ({"paused": "no"}, "true or false"),
     ],
 )
 def test_settings_refused(change, message):
@@ -180,22 +181,39 @@ async def test_paused_protected_and_off_apps_are_left():
         ("stopping", "schedule:night", False, 1),  # interrupted by a restart
     ],
 )
-async def test_start_only_what_a_rule_stopped(state, by, force, runs):
+async def test_start_what_someone_stopped_unless_force_is_false(state, by, force, runs):
     w = World([rule("morning", "start", force=force)], _with_state(state, by))
     await w.tick(T23)
     assert len(w.runs.runs) == runs and w.scheduler.wanted == {}
 
 
+def test_rules_are_forced_by_default():
+    settings = _schedules(GOOD)
+    check_schedules(settings)
+    assert ScheduleRule().force and rule().force
+
+
 async def test_start_leaves_an_app_that_is_on():
-    w = World([rule("morning", "start", force=True)])
+    w = World([rule("morning", "start")])
     await w.tick(T23)
     assert w.runs.runs == []
 
 
-async def test_stop_leaves_an_app_in_error_after_someone():
-    w = World([rule()], _with_state("error", "alex"))
+@pytest.mark.parametrize(
+    ("state", "by", "force", "runs"),
+    [
+        ("error", "alex", True, 1),
+        ("error", "alex", False, 0),
+        ("error", "schedule:night", False, 1),
+        ("starting", "alex", True, 1),  # interrupted by a restart
+        ("starting", "alex", False, 0),
+        ("off", "alex", True, 0),
+    ],
+)
+async def test_stop_what_someone_left_in_error_unless_force_is_false(state, by, force, runs):
+    w = World([rule(force=force)], _with_state(state, by))
     await w.tick(T23)
-    assert w.runs.runs == []
+    assert len(w.runs.runs) == runs and w.scheduler.wanted == {}
 
 
 async def test_a_running_job_delays_the_stop():

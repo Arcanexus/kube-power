@@ -35,7 +35,7 @@ A change restarts kube-power (the chart does it), and a mistake in a rule stops 
 | `cron` | When, see below |
 | `timezone` | Its time zone, else `schedules.timezone` |
 | `apps`, `categories`, `clusters` | Which apps: names or patterns (`lab-*`). A value of **each list given** must match: `categories: [media]` with `clusters: [lab]` is the media apps of lab. At least one list; `apps: ["*"]` is every app |
-| `force` | For a `start`: also the apps someone turned off by hand |
+| `force` | `true` by default: the rule always runs, whatever was done before. `false`: it leaves what someone did by hand, see below |
 | `paused` | `true`: the rule stays in the list and does nothing |
 
 ## When
@@ -58,9 +58,10 @@ runs right after the change, and a time that exists twice runs once.
 
 A rule goes through the same steps and the same checks as a click ([how apps are turned off and on](recipes.md)).
 
-- **A stop** turns off the apps that are on. **A start** turns on the apps *a rule* turned off: an app someone turned off by hand
-  stays off, unless the rule has `force: true`.
-- An app in error, or interrupted, after what someone did is left to them.
+- **It always runs, whatever was done before**: a stop turns off every app of the rule, a start turns them all on, also those
+  someone turned off by hand, or left in error or interrupted. An app already in the right state is left as it is.
+- **With `force: false`**, the rule leaves what someone did by hand: a start only turns on the apps *a rule* turned off, and an app
+  in error or interrupted after what someone did is left to them.
 - Protected apps, and apps without a switch, are never touched, even by `apps: ["*"]`.
 - **Refused for now** (a job runs, another action runs, the cluster does not answer): tried again for 30 minutes, then given up. The
   history then says "skipped", with the reason. An action that starts and fails is not tried again: the app is in error.

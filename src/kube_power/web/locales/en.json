@@ -232,7 +232,7 @@
   "schedules.next": "Next runs",
   "schedules.none_paused": "none, the rule is paused",
   "schedules.no_app": "no app for now",
-  "schedules.force": "even those turned off by hand",
+  "schedules.not_forced": "leaves what was done by hand",
   "schedules.detail": "Next scheduled actions",
   "schedules.entry": "{action} by the rule {rule}",
   "cron.and": "and",

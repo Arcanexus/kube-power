@@ -8,7 +8,7 @@
   <article aria-labelledby="rule-{{ loop.index }}" data-rule="{{ r.name }}">
     <h2 id="rule-{{ loop.index }}">{{ icon("power-off" if r.action == "stop" else "power") }} {{ r.name }}{% if r.paused %} <span class="badge badge-readonly">{{ t("schedules.paused") }}</span>{% endif %}</h2>
     <dl>
-      <dt>{{ t("history.action") }}</dt><dd>{{ t("action.%s" % r.action) }}{% if r.force %}, {{ t("schedules.force") }}{% endif %}</dd>
+      <dt>{{ t("history.action") }}</dt><dd>{{ t("action.%s" % r.action) }}{% if not r.force %}, {{ t("schedules.not_forced") }}{% endif %}</dd>
       <dt>{{ t("schedules.when") }}</dt><dd>{% if r.text %}{{ r.text }}<br>{% endif %}<code>{{ r.cron }}</code> <small>{{ r.timezone }}</small></dd>
       <dt>{{ t("schedules.next") }}</dt><dd>{% for at in r.next %}<time datetime="{{ at }}">{{ at | when }}</time>{% if not loop.last %}<br>{% endif %}{% else %}{{ t("schedules.none_paused") }}{% endfor %}</dd>
       <dt>{{ t("about.apps") }}</dt><dd>{% for a in r.apps %}{{ a.name }} <small>{{ a.cluster }}</small>{% if not loop.last %}, {% endif %}{% else %}{{ t("schedules.no_app") }}{% endfor %}</dd>

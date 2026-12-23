@@ -232,7 +232,7 @@
   "schedules.next": "Prochaines",
   "schedules.none_paused": "aucune, la règle est en pause",
   "schedules.no_app": "aucune application pour l'instant",
-  "schedules.force": "même celles éteintes à la main",
+  "schedules.not_forced": "respecte ce qui a été fait à la main",
   "schedules.detail": "Prochaines actions planifiées",
   "schedules.entry": "{action} par la règle {rule}",
   "cron.and": "et",

@@ -30,9 +30,9 @@ list), `force`, `paused`. A mistake stops kube-power at startup, like every othe
 
 ## Behaviour
 
-- A stop turns off the apps that are on. A start turns on the apps **a rule** turned off (`power.arcanexus.com/by` starts with
-  `schedule:`); with `force: true`, also those someone turned off by hand. An app in error or interrupted is retried only if a rule
-  put it there, or by a start with `force: true`.
+- A rule always runs, whatever was done before (changed by Alex on 2026-12-23; until 1.0.1 a start left what someone turned off by
+  hand). With `force: false`, a start only turns on the apps **a rule** turned off (`power.arcanexus.com/by` starts with
+  `schedule:`), and an app in error or interrupted is retried only if a rule put it there.
 - Protected and unstoppable apps are skipped.
 - A refused action (a running job, another action, a cluster that does not answer) is tried again for 30 minutes, then given up and
   written in the history as `skipped`, with the reason.
