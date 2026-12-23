@@ -8,6 +8,7 @@ headers) are never stored in the ConfigMap: they are read from files (mounted Se
 from __future__ import annotations
 
 import datetime as dt
+import ipaddress
 import os
 import re
 from dataclasses import dataclass, field, fields, is_dataclass
@@ -18,6 +19,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 from cronsim import CronSim, CronSimError
 
+from kube_power import selectors
+
 DEFAULT_CONFIG_PATH = "/etc/kube-power/config.yaml"
 _DURATION_RE = re.compile(r"^(\d+)([smhd]?)$")
 _UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -27,6 +30,9 @@ _UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
 DEFAULT_PROTECTED = ("argocd", "kube-power")
 # Workloads an operator recipe can name as the operator (scaled to 0 first, back last).
 OPERATOR_KINDS = ("Deployment", "StatefulSet")
+
+# Private networks: where an ingress controller reaches the pod from.
+PRIVATE_NETWORKS = ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "::1/128", "fc00::/7")
 
 # Format of the API keys: a prefix that says what they are (secret scanners can look for it) and at least 32
 # random characters. Make one with: echo "kp_$(openssl rand -hex 32)"
@@ -151,7 +157,7 @@ class OperatorRecipe:
     # Label selector of the operator workload (e.g. control-plane=controller-manager); empty: the
     # workloads of the Application's own resources of that kind in the operator namespace.
     operator_selector: str = ""
-    # Stop refused while a pod of `namespaces` carries this label (key, or key=value), e.g. ansible-awx-job-id
+    # Stop refused while a pod of `namespaces` matches this label selector (a key alone: any value), e.g. ansible-awx-job-id
     # for a running automation job.
     block_if_pods: str = ""
 
@@ -346,6 +352,9 @@ class Settings:
     history_size: int = 100
     # Stops and starts at given times.
     schedules: SchedulesSettings = field(default_factory=SchedulesSettings)
+    # Addresses or networks whose X-Forwarded-Proto and X-Forwarded-For are believed (the ingress controller): they say
+    # whether the browser uses https and who logs in. "*": anyone.
+    trusted_proxies: list[str] = field(default_factory=lambda: list(PRIVATE_NETWORKS))
     clusters: ClustersSettings = field(default_factory=ClustersSettings)
     auth: AuthSettings = field(default_factory=AuthSettings)
 
@@ -393,6 +402,7 @@ def load_settings(path: str | None = None) -> Settings:
     settings.protected_namespaces = list(dict.fromkeys([*argocd, *settings.protected_namespaces]))
     check_operators(settings.operators)
     check_limits(settings)
+    check_proxies(settings.trusted_proxies)
     check_schedules(settings.schedules)
     check_auth(settings.auth)
     return settings
@@ -407,6 +417,11 @@ def check_operators(operators: dict[str, OperatorRecipe]) -> None:
             raise ValueError(
                 f"operators.{name}.operatorKind {recipe.operator_kind!r}: expected one of {', '.join(OPERATOR_KINDS)}"
             )
+        for key, selector in (("operatorSelector", recipe.operator_selector), ("blockIfPods", recipe.block_if_pods)):
+            try:
+                selectors.parse(selector)
+            except ValueError as exc:
+                raise ValueError(f"operators.{name}.{key}: {exc}") from None
         recipe.operator_namespace = recipe.operator_namespace or recipe.namespaces[0]
 
 
@@ -416,6 +431,17 @@ def check_limits(settings: Settings) -> None:
             raise ValueError(f"timeouts.{key}: expected a positive duration (5m, 600...)")
     if settings.history_size <= 0:
         raise ValueError("historySize: expected a positive number of actions")
+
+
+def check_proxies(proxies: object) -> None:
+    if not isinstance(proxies, list):
+        raise ValueError("trustedProxies: expected a list of addresses or networks ([10.42.0.0/16])")
+    for proxy in proxies:
+        try:
+            if proxy != "*":
+                ipaddress.ip_network(proxy if isinstance(proxy, str) else "")
+        except ValueError:
+            raise ValueError(f'trustedProxies {proxy!r}: expected an address, a network (10.42.0.0/16) or "*"') from None
 
 
 def _check_zone(key: str, name: object) -> None:

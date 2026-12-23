@@ -28,6 +28,10 @@ class WaitTimeout(Exception):
     pass
 
 
+class PauseNotKept(Exception):
+    pass
+
+
 def utc_now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -148,11 +152,23 @@ class PowerExecutor:
             app.name,
             {"metadata": {"annotations": {ann.AUTOSYNC: "true"}}, "spec": {"syncPolicy": {"automated": {"enabled": False}}}},
         )
+        application = self.ops.get_application(app.name)
+        automated = ((application.get("spec") or {}).get("syncPolicy") or {}).get("automated") or {}
+        if automated.get("enabled", True) is not False:
+            self.ops.patch_application(app.name, {"metadata": {"annotations": {ann.AUTOSYNC: None}}})
+            raise PauseNotKept(
+                "the pause of auto-sync was not kept, nothing was turned off: kube-power needs Argo CD 3.1 or later, and an "
+                "app of apps needs the ignoreDifferences of the documentation"
+            )
 
     def _resume_argo(self, app: App, step: Step, user: str, stopping: bool) -> None:
         application = self.ops.get_application(app.name)
         if ((application.get("metadata") or {}).get("annotations") or {}).get(ann.AUTOSYNC) == "true":
-            self.ops.patch_application(app.name, {"spec": {"syncPolicy": {"automated": {"enabled": True}}}})
+            # with its mark: from here on, a pause is someone else's, even if the start fails
+            self.ops.patch_application(
+                app.name,
+                {"metadata": {"annotations": {ann.AUTOSYNC: None}}, "spec": {"syncPolicy": {"automated": {"enabled": True}}}},
+            )
 
     def _clear_app(self, app: App, step: Step, user: str, stopping: bool) -> None:
         self.ops.patch_application(app.name, {"metadata": {"annotations": ann.cleared(ann.APP_KEYS)}})

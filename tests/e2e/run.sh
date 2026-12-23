@@ -12,6 +12,7 @@ cd "$(dirname "$0")/../.."
 REVISION=${1:-$(git rev-parse HEAD)}
 NS=kube-power
 CLUSTER=in-cluster
+ARGOCD_CHART=10.20.13  # Argo CD v3.6.7: a fixed version, so that only a commit changes what is tested
 API=http://127.0.0.1:8080
 
 log() { echo "--- $*"; }
@@ -57,7 +58,7 @@ action() { curl -sS -o /dev/stderr -w '%{http_code}' -u "admin:$PASSWORD" -X POS
 
 log "Argo CD"
 helm repo add argo https://argoproj.github.io/argo-helm >/dev/null
-helm upgrade --install argocd argo/argo-cd -n argocd --create-namespace -f tests/e2e/argocd-values.yaml --wait --timeout 10m
+helm upgrade --install argocd argo/argo-cd --version "$ARGOCD_CHART" -n argocd --create-namespace -f tests/e2e/argocd-values.yaml --wait --timeout 10m
 kubectl -n argocd get deploy argocd-server -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 
 log "root Application at $REVISION"

@@ -62,7 +62,7 @@ event: state
 data: {"type": "state", "cluster": "k3s", "app": "immich", "state": "stopping", "by": "alex", "at": "2026-12-21T10:00:00Z", "error": ""}
 ```
 
-Only the states are live; the pod and job counts are read every 30 seconds (fetch `/api/apps` again).
+Only the states are live; the pod and job counts are read every 30 seconds and when an action ends (fetch `/api/apps` again).
 
 ## Authentication
 

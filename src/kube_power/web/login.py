@@ -102,8 +102,8 @@ def _to_root(request: Request) -> str:
 
 
 def _client(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "?")
+    """Its address; behind a trusted proxy, uvicorn already took it from X-Forwarded-For."""
+    return request.client.host if request.client else "?"
 
 
 def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None) -> None:

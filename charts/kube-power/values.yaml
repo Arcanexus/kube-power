@@ -45,6 +45,9 @@ config:
     stop: 5m
     start: 10m
   historySize: 100
+  # Whose X-Forwarded-Proto and X-Forwarded-For are believed: the addresses of the ingress controller. By default every
+  # private network; name yours to be stricter (the pod network of the ingress controller), or its public ranges if any
+  trustedProxies: [127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, "::1/128", "fc00::/7"]
   # Stops and starts at given times (see docs/schedules.md)
   schedules:
     timezone: Europe/Paris

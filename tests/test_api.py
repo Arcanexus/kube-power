@@ -420,3 +420,35 @@ async def test_event_stream_filters_and_pings():
     assert (await anext(stream)).startswith("event: removed\n")
     await stream.aclose()
     assert hub._subscribers == {}
+
+
+def test_pods_read_again_when_the_action_ends():
+    """Not up to 30 seconds later: the counts of the app are right as soon as it is off."""
+    c, cache = _client(_settings(), sources := _sources())
+    with c:
+        assert c.post(STOP).status_code == 202
+        assert len(cache.pods("k3s", "immich")) == 1
+        sources["k3s"].pods_list = []
+        seen = []
+        publish = cache.hub.publish
+        cache.hub.publish = lambda event: (seen.append(len(cache.pods("k3s", "immich"))), publish(event))
+        c.portal.call(HoldExecutor.gate.set)
+        for _ in range(100):
+            if ("k3s", "immich") not in cache.running:
+                break
+            c.portal.call(asyncio.sleep, 0.01)
+        assert cache.pods("k3s", "immich") == []
+        assert set(seen) == {0}  # the browsers are told once the counts are right
+
+
+def test_action_ends_when_the_pods_cannot_be_read():
+    c, cache = _client(_settings(), sources := _sources())
+    with c:
+        assert c.post(STOP).status_code == 202
+        sources["k3s"].fail = RuntimeError("cluster unreachable")
+        c.portal.call(HoldExecutor.gate.set)
+        for _ in range(100):
+            if ("k3s", "immich") not in cache.running:
+                break
+            c.portal.call(asyncio.sleep, 0.01)
+        assert ("k3s", "immich") not in cache.running

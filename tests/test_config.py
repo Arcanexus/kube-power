@@ -204,3 +204,24 @@ def test_argocd_namespaces_are_protected(tmp_path):
     assert settings.protected_namespaces == ["gitops", "argo"]
     data = {"protectedNamespaces": ["vault"]}
     assert load_settings(_write(tmp_path, data)).protected_namespaces == ["argocd", "vault"]
+
+
+@pytest.mark.parametrize("key", ["blockIfPods", "operatorSelector"])
+def test_operator_selectors_checked(tmp_path, key):
+    with pytest.raises(ValueError, match=f"operators.awx.{key}.*label selector"):
+        load_settings(_write(tmp_path, {"operators": {"awx": {"namespaces": ["awx"], key: "job>1"}}}))
+    settings = load_settings(_write(tmp_path, {"operators": {"awx": {"namespaces": ["awx"], key: "job in (a, b),!x"}}}))
+    assert "awx" in settings.operators
+
+
+def test_trusted_proxies(tmp_path):
+    assert "10.0.0.0/8" in load_settings(_write(tmp_path, {})).trusted_proxies
+    given = ["10.42.0.0/16", "fd00::1", "*"]
+    assert load_settings(_write(tmp_path, {"trustedProxies": given})).trusted_proxies == given
+    assert load_settings(_write(tmp_path, {"trustedProxies": []})).trusted_proxies == []
+
+
+@pytest.mark.parametrize("value", [["traefik"], ["10.42.0.1/16"], "10.42.0.0/16", [10]])
+def test_trusted_proxies_checked(tmp_path, value):
+    with pytest.raises(ValueError, match="trustedProxies"):
+        load_settings(_write(tmp_path, {"trustedProxies": value}))

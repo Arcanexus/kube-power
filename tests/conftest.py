@@ -34,6 +34,7 @@ class FakeOps:
         self.healthy = True  # Applications report Synced and Healthy
         self.out_of_sync = False  # Applications report OutOfSync even when healthy (a webhook, a manual sync)
         self.ready = True  # workloads report all their replicas ready
+        self.drops_pause = False  # Argo CD before 3.1: automated.enabled is not in its CRD
         self.crash_after_patches: int | None = None  # raise Crash after this many workload patches
 
     # --- fixtures ---------------------------------------------------------------------------------
@@ -77,6 +78,8 @@ class FakeOps:
     def patch_application(self, name, patch):
         self.calls.append(("patch_application", name, copy.deepcopy(patch)))
         merge(self.applications[name], patch)
+        if self.drops_pause:
+            self.applications[name]["spec"]["syncPolicy"].get("automated", {}).pop("enabled", None)
 
     def get_workload(self, kind, ns, name):
         self.calls.append(("get_workload", kind, ns, name))

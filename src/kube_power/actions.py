@@ -81,6 +81,10 @@ class Actions:
         except Exception:
             log.exception("%s/%s: the action failed", app.cluster, app.name)
         finally:
+            try:  # the counts as the action left them, not up to 30 seconds later
+                await cache.reread_pods(app.cluster)
+            except Exception as exc:  # noqa: BLE001 - the refresh loop reads them again
+                log.debug("%s/%s: the pods were not read after the action: %s", app.cluster, app.name, exc)
             # the Application as the action left it, so that the end of `running` never shows "interrupted"
             try:
                 application = await asyncio.to_thread(cache.ops(app.cluster).get_application, app.name)

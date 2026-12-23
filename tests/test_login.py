@@ -59,9 +59,11 @@ def test_login_flow(secret_dir, monkeypatch, caplog):
     assert 'name="next" value="table"' in page and 'action="login"' in page and 'lang="fr"' in page
 
     with caplog.at_level(logging.INFO):
+        c.headers["X-Forwarded-For"] = "203.0.113.9"  # uvicorn follows it, and only from a trusted proxy
         r = _login(c, "admin", "nope")
+        del c.headers["X-Forwarded-For"]
     assert r.status_code == 401 and "mot de passe incorrect" in r.text and 'value="admin"' in r.text
-    assert "failed login for 'admin'" in caplog.text and COOKIE not in r.cookies
+    assert "failed login for 'admin' from testclient" in caplog.text and COOKIE not in r.cookies
 
     r = _login(c, "admin", "s3cret", "table?sort=cpu")
     assert r.status_code == 303 and r.headers["location"] == "./table?sort=cpu"

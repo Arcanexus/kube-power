@@ -8,6 +8,7 @@ from typing import Literal
 from kube_power import annotations as ann
 from kube_power.config import OperatorRecipe, Settings
 from kube_power.model import SCALED_KINDS, SUSPENDED_KIND, App, AppKind, AppState, Workload
+from kube_power.selectors import matches
 
 # Resources that make an app unstoppable, and the reason shown for each.
 UNSTOPPABLE = {"DaemonSet": "DaemonSet", "HorizontalPodAutoscaler": "HPA"}
@@ -37,22 +38,12 @@ def classify(name: str, resources: list[dict], settings: Settings) -> tuple[AppK
     return AppKind.SIMPLE, ""
 
 
-def _matches(labels: dict[str, str], selector: str) -> bool:
-    """Equality-based label selector: `a=b,c` (c: the key exists)."""
-    for term in filter(None, (t.strip() for t in selector.split(","))):
-        key, sep, value = term.partition("=")
-        key, value = key.rstrip("!=").strip(), value.lstrip("=").strip()
-        if key not in labels or (sep and labels[key] != value):
-            return False
-    return True
-
-
 def operator_of(app: App, recipe: OperatorRecipe) -> list[Workload]:
     """The operator workloads of an app: those of the recipe's kind and namespace matching its selector, or
     without selector the ones of that kind and namespace among the Application's own resources."""
     candidates = [w for w in app.workloads if w.kind == recipe.operator_kind and w.namespace == recipe.operator_namespace]
     if recipe.operator_selector:
-        return [w for w in candidates if _matches(w.labels, recipe.operator_selector)]
+        return [w for w in candidates if matches(w.labels, recipe.operator_selector)]
     return [w for w in candidates if w.in_app]
 
 
@@ -118,7 +109,7 @@ def blockers(app: App, pods: list[dict], recipe: OperatorRecipe | None) -> list[
         for p in pods
         if (p.get("metadata") or {}).get("namespace") in recipe.namespaces
         and (p.get("status") or {}).get("phase") in ACTIVE_PHASES
-        and _matches((p.get("metadata") or {}).get("labels") or {}, recipe.block_if_pods)
+        and matches((p.get("metadata") or {}).get("labels") or {}, recipe.block_if_pods)
     ]
     if not running:
         return []

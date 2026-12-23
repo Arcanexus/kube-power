@@ -22,6 +22,7 @@ from kube_power.web.app import create_app
 
 log = logging.getLogger(__name__)
 WEB_PORT, METRICS_PORT = 8080, 9090
+SERVER = {"host": "0.0.0.0", "log_config": None, "access_log": False}
 
 
 @dataclass
@@ -51,6 +52,13 @@ def build(settings: Settings, registry: ClusterRegistry | None = None) -> Built:
     return Built(app, metrics_app(settings, cache, auth), cache, history, auth, core, namespace)
 
 
+def web_config(app: FastAPI, settings: Settings) -> uvicorn.Config:
+    """The web port: the forwarded headers (https, address of the client) are followed from the trusted proxies only."""
+    proxies = settings.trusted_proxies
+    trusted = "*" if "*" in proxies else proxies
+    return uvicorn.Config(app, port=WEB_PORT, proxy_headers=True, forwarded_allow_ips=trusted, **SERVER)
+
+
 async def serve(settings: Settings, registry: ClusterRegistry | None = None) -> None:
     built = await asyncio.to_thread(build, settings, registry)
     log.info(
@@ -60,9 +68,8 @@ async def serve(settings: Settings, registry: ClusterRegistry | None = None) -> 
         WEB_PORT,
         METRICS_PORT,
     )
-    common = {"host": "0.0.0.0", "log_config": None, "access_log": False}
-    web = uvicorn.Server(uvicorn.Config(built.app, port=WEB_PORT, proxy_headers=True, forwarded_allow_ips="*", **common))
-    metrics = uvicorn.Server(uvicorn.Config(built.metrics, port=METRICS_PORT, **common))
+    web = uvicorn.Server(web_config(built.app, settings))
+    metrics = uvicorn.Server(uvicorn.Config(built.metrics, port=METRICS_PORT, **SERVER))
     tasks = [web.serve(), metrics.serve()]
     if built.auth is not None:
         tasks.append(keep_auth_secret(built.core, built.namespace, built.auth))

@@ -325,6 +325,10 @@ class StateCache:
     def refresh_pods(self, cluster: str) -> None:
         self._set_pods(cluster, self.sources[cluster].pods())
 
+    async def reread_pods(self, cluster: str) -> None:
+        """refresh_pods from the event loop, which only the read leaves."""
+        self._set_pods(cluster, await asyncio.to_thread(self.sources[cluster].pods))
+
     def _rebuild(self, cluster: str) -> None:
         """Apps of a cluster from its objects; state events for the apps whose state changed."""
         store = self.stores[cluster]

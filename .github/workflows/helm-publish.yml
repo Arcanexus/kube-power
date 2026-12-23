@@ -28,4 +28,10 @@ jobs:
           helm lint charts/kube-power
           helm package charts/kube-power --version "$VERSION" --app-version "$VERSION" -d dist
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          helm push "dist/kube-power-${VERSION}.tgz" "oci://ghcr.io/${OWNER,,}/charts"
+          # ghcr.io sometimes refuses the tag on the first push ("failed to perform Tag ... not found"): try again
+          for attempt in 1 2 3; do
+            if helm push "dist/kube-power-${VERSION}.tgz" "oci://ghcr.io/${OWNER,,}/charts"; then exit 0; fi
+            echo "::warning::helm push failed (attempt $attempt of 3)"
+            sleep $((attempt * 10))
+          done
+          exit 1
