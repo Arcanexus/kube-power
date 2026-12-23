@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from kube_power.model import AppState
 from kube_power.placement import NodeFit, Placement
-from kube_power.resources import NodeUsage
+from kube_power.resources import NodeUsage, empty_dirs
 from kube_power.web import api, login, planning
 from kube_power.web.i18n import COOKIE as LANG_COOKIE
 from kube_power.web.i18n import LOCALES, cpu, mem, t
@@ -250,5 +250,6 @@ def mount(app: FastAPI) -> None:
         entries = await asyncio.to_thread(store.list, cluster, name) if store is not None else []
         pods = api._cache(request).pods(cluster, name)
         context = {"app": data, "steps": steps, "blockers": blockers, "pods": pods, "entries": entries[:10]}
+        context["empty_dirs"] = empty_dirs(api._cache(request).workload_objects(found))
         context["planned"] = api.planned(request, found)
         return templates.TemplateResponse(request, "_app_detail.html", context)

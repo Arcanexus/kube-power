@@ -10,6 +10,7 @@ from kube_power.model import App, AppKind, AppState, Workload
 from kube_power.resources import (
     PrometheusClient,
     app_resources,
+    empty_dirs,
     metrics_usage,
     node_usage,
     pod_patterns,
@@ -301,3 +302,20 @@ def test_resources_as_dict():
     res = app_resources(_app(), [], {}, (None, None), {})
     data = res.as_dict()
     assert data["cpuRequest"] == 0 and "memPeak7d" in data and data["podsExpected"] == 3
+
+
+def test_empty_dirs():
+    def template(*volumes, mounts=()):
+        container = {"name": "main", "volumeMounts": [{"name": n, "mountPath": p} for n, p in mounts]}
+        return {"spec": {"containers": [container], "initContainers": [container], "volumes": list(volumes)}}
+
+    data, claim = {"name": "data", "emptyDir": {}}, {"name": "db", "persistentVolumeClaim": {"claimName": "db"}}
+    deployment = {"kind": "Deployment", "metadata": {"name": "web"}}
+    deployment["spec"] = {"template": template(data, claim, mounts=[("data", "/data"), ("data", "/cache"), ("db", "/db")])}
+    job = {"kind": "CronJob", "metadata": {"name": "backup"}}
+    job["spec"] = {"jobTemplate": {"spec": {"template": template({"name": "tmp", "emptyDir": {"medium": "Memory"}})}}}
+    bare = {"kind": "StatefulSet", "metadata": {"name": "db"}}
+    assert empty_dirs([deployment, job, bare]) == [
+        {"workload": "Deployment web", "volume": "data", "mounts": ["/data", "/cache"]},
+        {"workload": "CronJob backup", "volume": "tmp", "mounts": []},
+    ]

@@ -225,3 +225,11 @@ def test_trusted_proxies(tmp_path):
 def test_trusted_proxies_checked(tmp_path, value):
     with pytest.raises(ValueError, match="trustedProxies"):
         load_settings(_write(tmp_path, {"trustedProxies": value}))
+
+
+def test_loses_data(tmp_path):
+    assert load_settings(_write(tmp_path, {})).loses_data == []
+    assert load_settings(_write(tmp_path, {"losesData": ["speedtest-*"]})).loses_data == ["speedtest-*"]
+    for value in ("speedtest-tracker", [1], [""]):
+        with pytest.raises(ValueError, match="losesData"):
+            load_settings(_write(tmp_path, {"losesData": value}))

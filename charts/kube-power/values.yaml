@@ -35,6 +35,8 @@ config:
   # Apps with a resource in these namespaces get no switch, whatever their name; Argo CD's namespace and
   # kube-power's own are always added
   protectedNamespaces: []
+  # Apps (names or patterns) that lose data when they stop, e.g. a database in an emptyDir: their switch says so
+  losesData: []
   # Operator recipes, by Application name (see docs/recipes.md)
   operators: {}
   #  awx:

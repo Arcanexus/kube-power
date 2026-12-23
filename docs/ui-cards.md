@@ -55,14 +55,19 @@ What goes to 0 and what the app reserves are in its [detail panel](#detail-panel
 recipe blocks the stop (a running job). Such a stop is refused, and the reason shown at the bottom of the page.
 
 kube-power deletes no volume claim, database, Secret or Ingress. But the pods go away, and with them what they
-keep outside a persistent volume: an `emptyDir` is lost at the stop.
+keep outside a persistent volume: an `emptyDir` is lost at the stop. The detail panel lists the ones of each app. Most
+hold only temporary files; name the apps where it matters in [`losesData`](configuration.md#apps-that-lose-data), and
+their switch asks **Turn off and lose data?** instead:
+
+![The switch of an app that loses data](images/confirm-data.png)
 
 Starting needs no confirmation: the switch starts the app at once.
 
 ## Detail panel
 
 Clicking an app's name opens its state and action, its links, its requests, limits, current use and 7-day
-peak (memory: RSS, from Prometheus), what goes to 0 (or comes back), its pods and its last actions.
+peak (memory: RSS, from Prometheus), what goes to 0 (or comes back), the `emptyDir` volumes a stop empties, its pods and
+its last actions.
 
 ![Detail panel](images/detail.png)
 

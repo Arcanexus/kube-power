@@ -301,8 +301,10 @@
     const app = keyOf(button).split("/")[1];
     armed = { button, at: performance.now(), label: button.getAttribute("aria-label"), title: button.title, timer: setTimeout(disarm, ARMED) };
     button.dataset.armed = "";
-    button.setAttribute("aria-label", t("switch.confirm_app", { app })); button.title = t("switch.confirm_app", { app });
-    announce(t("switch.confirm_say", { app }));
+    const data = "losesData" in button.dataset ? "_data" : "";
+    const label = t(`switch.confirm_app${data}`, { app });
+    button.setAttribute("aria-label", label); button.title = label;
+    announce(t(`switch.confirm_say${data}`, { app }));
   }
   function disarm() {
     if (!armed) return;

@@ -319,7 +319,9 @@ main:focus { outline: none; }
 .switch[data-armed]::before { top: 5px; height: 34px; border-radius: var(--kp-radius); background: var(--kp-danger-bg); }
 .switch[data-armed] .knob { display: none; }
 .switch[data-armed] .confirm-word { display: block; position: relative; }
+.switch[data-armed][data-loses-data] { width: 132px; margin-left: -80px; font-size: .72rem; line-height: 1.15; white-space: normal; }
 td.actions .switch[data-armed] { margin: 0 -44px 0 0; }
+td.actions .switch[data-armed][data-loses-data] { margin: 0 -44px 0 -36px; }
 .detail-actions .switch[data-armed] { margin: 0; }
 td.actions .switch-slot:has([data-armed]) ~ .retry { visibility: hidden; }
 
@@ -518,6 +520,7 @@ button.block:hover { filter: none; }
   td.actions > div { margin: 0; }
   .switch-slot { flex: none; justify-content: center; min-width: 52px; }
   td.actions .switch[data-armed] { margin: 0 0 0 -44px; }
+  td.actions .switch[data-armed][data-loses-data] { margin: 0 0 0 -80px; }
   .apps .no-switch span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .apps tr[data-state="off"] { background: var(--kp-off-soft); box-shadow: inset 4px 0 var(--kp-off-line); }
   .apps tr[data-state="error"] { background: var(--kp-err-soft); }

@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - `GET /api/summary`: the apps that are on, off and in error, and what the ones that are off free, in one call for a home dashboard, with an
   example for Homepage ([API](docs/api.md#home-dashboard)).
+- `config.losesData`: the apps that keep data outside a volume. Their switch asks **Turn off and lose data?**, still in two clicks
+  ([configuration](docs/configuration.md#apps-that-lose-data)). The detail panel of every app lists its `emptyDir` volumes, which a stop empties.
 
 ## [1.0.2] - 2026-12-23
 

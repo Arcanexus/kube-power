@@ -13,6 +13,7 @@ import logging
 from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
+from fnmatch import fnmatchcase
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -78,6 +79,7 @@ def _app_dict(request: Request, app: App) -> dict:
         "argocdUrl": argocd_url(request, app.cluster, app.name),
         "ingressUrl": app.ingress_url,
         "pendingCommits": app.pending_commits,
+        "losesData": any(fnmatchcase(app.name, p) for p in request.app.state.settings.loses_data),
         # the action Retry replays for an interrupted app
         "retry": RETRY.get(saved, "") if app.state == AppState.INTERRUPTED else "",
         "resources": cache.resources(app.cluster, app.name).as_dict(),
