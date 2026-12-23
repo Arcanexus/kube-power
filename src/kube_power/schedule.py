@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from cronsim import CronSim
 
 from kube_power.actions import Actions
-from kube_power.config import ScheduleRule, Settings
+from kube_power.config import ScheduleRule, Settings, local_time
 from kube_power.history import Entry, History
 from kube_power.model import App, AppState
 from kube_power.state import StateCache
@@ -75,7 +75,7 @@ class Timeline:
     """The times of the rules, and what they want together for an app. Pure: the loop and the pages ask the same questions.
 
     A rule with `until` is a period, which holds its apps in its state. The periods combine: the ones that keep an app
-    off add up. A rule without `until` is a moment."""
+    off add up, and the ones of a date (`at`) come before the ones that repeat. A rule without `until` is a moment."""
 
     def __init__(self, rules: list[ScheduleRule], timezone: str):
         self.rules, self.timezone = [r for r in rules if not r.paused], timezone
@@ -85,8 +85,19 @@ class Timeline:
     def _zone(self, rule: ScheduleRule) -> ZoneInfo:
         return ZoneInfo(rule.timezone or self.timezone)
 
+    def _date(self, rule: ScheduleRule, ending: bool) -> datetime:
+        return local_time(rule.until if ending else rule.at, rule.timezone or self.timezone)
+
+    def done(self, rule: ScheduleRule, now: datetime) -> bool:
+        """A rule for a date that is over: it never runs again."""
+        return bool(rule.at) and self._date(rule, bool(rule.until)) <= now
+
     def _after(self, rule: ScheduleRule, ending: bool, after: datetime) -> Iterator[datetime]:
         """The starts or the ends of a rule after a time, in UTC. Clock changes are cronsim's: each time runs once."""
+        if rule.at:
+            if (at := self._date(rule, ending)) > after:
+                yield at
+            return
         for at in CronSim(rule.until if ending else rule.cron, after.astimezone(self._zone(rule))):
             # in the hour a clock change repeats, cronsim gives the time of the first pass again
             if at.astimezone(UTC) > after:
@@ -94,6 +105,8 @@ class Timeline:
 
     def _before(self, rule: ScheduleRule, ending: bool, at: datetime) -> datetime | None:
         """The last start or end of a rule at that time or before."""
+        if rule.at:
+            return date if (date := self._date(rule, ending)) <= at else None
         key = (rule.name, ending, at)
         if key not in self._last:
             if len(self._last) > MEMORY:
@@ -131,8 +144,9 @@ class Timeline:
 
     # --- decisions --------------------------------------------------------------------------------
     def holding(self, app: App, at: datetime) -> ScheduleRule | None:
-        """The period that decides of the app at that time: off wins over on."""
+        """The period that decides of the app at that time: one of a date first, then off wins over on."""
         periods = [r for r in self.rules if covers(r, app) and self.active(r, at)]
+        periods = [r for r in periods if r.at] or periods
         return next(iter([r for r in periods if r.action == "stop"] or periods), None)
 
     def decide(self, app: App, events: list[Event]) -> tuple[ScheduleRule, str] | None:
@@ -149,11 +163,14 @@ class Timeline:
         they turn it both off and on, their latest time; else their latest time during the period; else the opposite
         of the period."""
         seen = [*seen, end.rule]
-        others = [r for r in self.rules if covers(r, app) and r not in seen]
-        both = any(r.until for r in others) or len({r.action for r in others}) == 2
-        since = None if both else self._period_start(end)
+        # a period of a date is over, or it would hold the app: it says nothing more
+        others = [r for r in self.rules if covers(r, app) and r not in seen and not (r.at and r.until)]
+        repeated = [r for r in others if not r.at]
+        both = any(r.until for r in repeated) or len({r.action for r in repeated}) == 2
+        start = self._period_start(end)
         latest = None
         for rule in others:
+            since = None if both and not rule.at else start
             event = self._latest(rule, end.at)
             if event and (since is None or event.at >= since) and (latest is None or event.at >= latest.at):
                 latest = event
@@ -170,6 +187,8 @@ class Timeline:
         return Event(end, rule, True) if end <= at else Event(start, rule)
 
     def _period_start(self, end: Event) -> datetime:
+        if end.rule.at:
+            return self._date(end.rule, False)
         previous = self._before(end.rule, True, end.at - MINUTE)
         if previous is None:
             return datetime.min.replace(tzinfo=UTC)

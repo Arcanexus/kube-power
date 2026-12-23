@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import uvicorn
@@ -278,6 +279,10 @@ class Registry:
         return self.by_name.get(name)
 
 
+def day(days, hour):
+    return (datetime.now() + timedelta(days=days)).strftime(f"%Y-%m-%d {hour:02}:00")
+
+
 def demo_app(auth: bool = False):
     settings = Settings()
     settings.protected = ["argocd", "kube-power", "ingress-nginx"]
@@ -288,6 +293,8 @@ def demo_app(auth: bool = False):
             ScheduleRule("media-night", "stop", "0 23 * * MON-FRI", until="0 7 * * *", categories=["media", "photos"]),
             ScheduleRule("photos-late", "stop", "0 1 * * *", until="0 9 * * *", categories=["photos"]),
             ScheduleRule("lab-weekend", "stop", "0 20 * * FRI", until="0 8 * * MON", clusters=["lab"]),
+            ScheduleRule("holidays", "stop", at=day(3, 18), until=day(10, 8), apps=["nextcloud"]),
+            ScheduleRule("lab-demo", "start", at=day(-9, 9), until=day(-8, 18), clusters=["lab"]),
             ScheduleRule("documents-month-end", "start", "0 6 L * *", categories=["documents"], force=False),
             ScheduleRule("awx-first-friday", "stop", "0 20 * * FRI#1", timezone="UTC", apps=["awx"], paused=True),
         ]
@@ -351,7 +358,7 @@ SHOTS = {
     "phone": ("cards", 390, 844, "light", None),
     "schedules": ("schedules", 1280, 1000, "light", None),
     "schedules-agenda": ("schedules", 1280, 900, "light", "agenda"),
-    "schedules-table": ("schedules", 1280, 640, "light", "table"),
+    "schedules-table": ("schedules", 1280, 860, "light", "table"),
     "about": ("about", 1280, 760, "light", None),
     "login": ("login", 1280, 720, "light", None),
 }

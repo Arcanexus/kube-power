@@ -23,7 +23,7 @@ trustedProxies: [127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.
                                # whose X-Forwarded-* headers are believed, see below
 schedules:                     # stops and starts at given times, see the Schedules page
   timezone: Europe/Paris
-  rules: []                    # name, action (stop, start), cron, until, timezone, apps, categories, clusters, force, paused
+  rules: []                    # name, action (stop, start), cron or at, until, timezone, apps, categories, clusters, force, paused
 clusters:
   inCluster: true              # the cluster kube-power runs in
   inClusterName: in-cluster

@@ -398,6 +398,7 @@
   const TIMES = {
     full: { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" },
     day: { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
+    date: { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" },
     hour: { hour: "2-digit", minute: "2-digit" },
   };
 

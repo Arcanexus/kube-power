@@ -253,6 +253,10 @@ main:focus { outline: none; }
 .plan[data-plan="agenda"] .rule { grid-template-columns: 7.5rem minmax(0, 1fr); }
 .plan[data-plan="agenda"] .rule > :not(:first-child) { grid-column: 2; }
 .rule-options:empty { display: none; }
+.done { margin: 1rem 0; }
+.done summary { padding: .8rem 1.1rem; font-weight: 600; cursor: pointer; }
+.done > .hint { margin: 0; padding: 0 1.1rem .8rem; }
+.done .rule { grid-template-columns: 7.5rem minmax(0, 1.4fr) minmax(0, 1fr); }
 
 /* States: a shape and a word for each */
 .state { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; white-space: nowrap; }
@@ -491,7 +495,7 @@ button.block:hover { filter: none; }
   .toolbar .seg button { padding: 0 .4rem; }
   .seg:has([data-plan-kind]) { flex-wrap: wrap; }
   .seg button[data-plan-kind] { flex: 1 1 40%; }
-  .rule, .plan[data-plan="agenda"] .rule { grid-template-columns: minmax(0, 1fr); }
+  .rule, .done .rule, .plan[data-plan="agenda"] .rule { grid-template-columns: minmax(0, 1fr); }
   .rule > :not(:first-child), .plan[data-plan="agenda"] .rule > :not(:first-child) { grid-column: 1; }
   .plan-views { margin-left: 0; }
   .toolbar:has(.plan-views) input[type="search"] { width: 100%; }

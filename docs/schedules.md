@@ -13,6 +13,11 @@ config:
         cron: "0 23 * * MON-FRI"       # between quotes
         until: "0 7 * * *"             # back on at 07:00
         categories: [media, photos]
+      - name: holidays                 # once
+        action: stop
+        at: "2026-12-24 20:00"
+        until: "2027-01-04 08:00"
+        categories: [media, photos]
       - name: lab-first-friday
         action: stop
         cron: "0 20 * * FRI#1"
@@ -30,7 +35,8 @@ A change restarts kube-power (the chart does it), and a mistake in a rule stops 
 | `name` | Its name, once: the history shows `schedule:<name>` where the name of a person would be |
 | `action` | `stop` or `start` |
 | `cron` | When, see below |
-| `until` | Optional: when it ends, in the same format as `cron`. The next time after each start counts, see [periods](#periods) |
+| `at` | Instead of `cron`: once, see [dates](#dates) |
+| `until` | Optional: when it ends, in the same format as the start, `cron` or `at`. The next time after each start counts, see [periods](#periods) |
 | `timezone` | Its time zone, else `schedules.timezone` |
 | `apps`, `categories`, `clusters` | Which apps: names or patterns (`lab-*`). A value of **each list given** must match: `categories: [media]` with `clusters: [lab]` is the media apps of lab. At least one list; `apps: ["*"]` is every app |
 | `force` | `true` by default: the rule always runs, whatever was done before. `false`: it leaves what someone did by hand, see below |
@@ -78,17 +84,27 @@ apps are kept off (`action: stop`) or on (`action: start`) from each `cron` to t
 "Kept" is for the other rules, not for people: a click works at any time, and stays until the next time of a rule. A period that had
 already started more than 10 minutes before kube-power reads it does not act at once, but it counts from then on.
 
+## Dates
+
+`at` instead of `cron` makes a rule that runs once, with or without an end: `at: "2026-12-24 20:00"`, `until: "2027-01-04 08:00"`. The
+times are in the `timezone` of the rule; an offset (`+01:00`, `Z`) or a day without a time is refused at startup.
+
+Once its last time is over, the rule never runs again, also after a restart. kube-power does not write in git: the rule stays in the values
+until you remove it, and does nothing there. The Schedules page moves it to a folded **Done** list, and the history keeps its actions.
+
 ## Rules that overlap
 
 1. **The periods that keep an app off add up**: off as long as at least one says so, back at the end of the last one. 20:00 to 08:00 and
    22:00 to 10:00 give 20:00 to 10:00.
-2. **Off wins** over a period that keeps the app on.
-3. **A rule without `until` is left out** when a period says the opposite at that time.
-4. **At the end of the last period**, the app gets what its other rules say of that time. If they turn it both off and on, their latest time
+2. **A period of dates comes before the rules that repeat**: an app off for the holidays is not turned on by its morning rule, and one kept
+   on for a weekend is not turned off by its night.
+3. Between two periods of dates, or two that repeat, **off wins**.
+4. **A rule without `until` is left out** when a period says the opposite at that time.
+5. **At the end of the last period**, the app gets what its other rules say of that time. If they turn it both off and on, their latest time
    counts: a period that ends at 23:00 leaves the app off until the morning if its night started at 20:00. If they only do one of the two,
    their latest time counts if it came during the period. Else the app gets the opposite of the period.
 
-A rule that is `paused` does not count.
+A rule that is `paused` does not count, nor does a rule for one date that is over.
 
 ## In the UI
 
@@ -99,6 +115,8 @@ The calendar icon opens the Schedules page. Three views of the same rules, the l
 - **Agenda**: the next 8 runs, day by day, beside the rules. The end of a period is a run too, and the apps another rule keeps as they are
   are shown apart, with the name of that rule.
 - **Table**: the rules alone: when it starts and ends in plain words, the next run, the apps they act on now, paused or `force: false`.
+
+The rules for one date that are over are under the views, in the **Done** list.
 
 The search (rule, app, cluster, category) and the filter (stops, starts, paused) apply to the three views. The days and the hours are
 in the time zone of your browser; the text of a rule is in the time zone of the rule. The detail panel of an app shows its next

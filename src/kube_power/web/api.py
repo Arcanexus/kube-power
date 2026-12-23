@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from kube_power import annotations as ann
 from kube_power.actions import BUSY
 from kube_power.classify import Step
-from kube_power.config import ScheduleRule
+from kube_power.config import ScheduleRule, local_time
 from kube_power.model import App, AppState
 from kube_power.schedule import USER, Timeline, acts_on, stamp
 from kube_power.state import EventHub, StateCache
@@ -248,10 +248,12 @@ async def schedules(request: Request) -> list[dict]:
                 "name": rule.name,
                 "action": rule.action,
                 "cron": rule.cron,
-                "until": rule.until,
+                "at": stamp(local_time(rule.at, rule.timezone or default)) if rule.at else "",
+                "until": stamp(local_time(rule.until, rule.timezone or default)) if rule.at and rule.until else rule.until,
                 "timezone": rule.timezone or default,
                 "force": rule.force,
                 "paused": rule.paused,
+                "done": times.done(rule, now),
                 "apps": [{"cluster": a.cluster, "name": a.name} for a in apps],
                 "next": [stamp(e.at) for e in events if not e.ending][:3],
                 "runs": [{"at": stamp(e.at), "action": e.action} for e in events[:3]],
