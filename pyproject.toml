@@ -1,6 +1,6 @@
 [project]
 name = "kube-power"
-version = "1.0.2"
+version = "1.1.0"
 description = "Turn Argo CD applications off and on to free Kubernetes cluster resources"
 requires-python = ">=3.13"
 license = "Apache-2.0"

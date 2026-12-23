@@ -6,7 +6,7 @@ A rule that fails at night has nobody in front of the screen. kube-power can sen
 | --- | --- |
 | `failed` | A stop or a start ends in error, asked by someone or by a [schedule rule](schedules.md) |
 | `skipped` | A rule gives up on an app after 30 minutes, because a job runs for example |
-| `unreachable` | A rule gives up on a cluster that did not answer for 30 minutes |
+| `unreachable` | A rule gives up on a cluster that did not answer for 30 minutes, when it had something to do there |
 
 Nothing is sent when all goes well. Problems that come within 30 seconds go in one message, with ten lines at most:
 

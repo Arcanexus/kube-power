@@ -1,6 +1,8 @@
 import asyncio
+import itertools
 import logging
 import random
+import time
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -204,6 +206,50 @@ def test_a_date_without_end():
     # during a night, it leaves the app off after it; before the night, it does not
     assert _changes(once(at="2026-12-22 23:00", until=""), night()) == [(20, False)]
     assert _changes(once(at="2026-12-22 15:00", until=""), night()) == [(15, False), (32, True)]
+
+
+@pytest.mark.parametrize(
+    ("by", "others", "start", "runs"),
+    [
+        ("schedule:holidays", [], (24, 12, 11), ["start"]),
+        ("schedule:holidays", [], (28, 9), ["start"]),
+        ("alex", [], (28, 9), []),  # someone turned it off since
+        ("schedule:holidays", [night()], (27, 21), []),  # a night holds it now
+        ("schedule:holidays", [night()], (27, 12), ["start"]),
+        # the stop of 23:00 was missed too: it still says off
+        ("schedule:holidays", [rule(), rule("on", "start", "0 7 * * *")], (27, 23, 30), []),
+    ],
+)
+async def test_the_end_of_a_date_missed_while_down(by, others, start, runs):
+    world = World([once(), *others], _with_state("off", by), start=_paris(*start))
+    await world.tick()
+    await world.tick(_paris(*start) + timedelta(minutes=1))
+    assert [r[0] for r in world.runs.runs] == runs
+
+
+def test_the_order_of_the_list_does_not_change_force():
+    off = World([], _with_state("off", "alex")).cache.get("k3s", "immich")
+    polite = night("polite", 22, 8, force=False)
+    assert _changes(night(), polite, app=off) == _changes(polite, night(), app=off) == [(32, True)]
+
+
+def test_an_end_that_could_be_every_minute_is_not_searched_for():
+    line = Timeline([rule(cron="0 0 29 2 *", until="* * * * *")], PARIS)
+    begun = time.perf_counter()
+    events = list(itertools.islice(line.events(line.rules[0], T23), 8))
+    assert [e.ending for e in events] == [False, True] * 4 and events[1].at - events[0].at == timedelta(minutes=1)
+    assert time.perf_counter() - begun < 1
+
+
+def test_starts_repeated_during_a_period():
+    line = Timeline([rule(cron="0 20-22 * * *", until="0 8 * * *")], PARIS)
+    events = line.between(_paris(22, 20, 30), _paris(23, 20))
+    assert [(e.at, e.ending) for e in events] == [
+        (_paris(22, 21), False),
+        (_paris(22, 22), False),
+        (_paris(23, 8), True),
+        (_paris(23, 20), False),
+    ]
 
 
 def test_a_date_that_is_over_never_runs_again():
