@@ -29,6 +29,7 @@ from kube_power.clusters import Cluster  # noqa: E402
 from kube_power.config import (  # noqa: E402
     ArgocdSettings,
     AuthSettings,
+    NotificationTarget,
     OperatorRecipe,
     ScheduleRule,
     SchedulesSettings,
@@ -288,6 +289,10 @@ def demo_app(auth: bool = False):
     settings.protected = ["argocd", "kube-power", "ingress-nginx"]
     settings.operators = {"awx": OperatorRecipe(namespaces=["awx"], operator_selector="", block_if_pods="app=awx-job")}
     settings.loses_data = ["gitea"]
+    settings.notifications.targets = [
+        NotificationTarget("phone", "ntfy", url="https://ntfy.example.com", topic="kube-power"),
+        NotificationTarget("chat", "discord", url_file="/nowhere"),
+    ]
     settings.schedules = SchedulesSettings(
         rules=[
             ScheduleRule("media-night", "stop", "0 23 * * MON-FRI", until="0 7 * * *", categories=["media", "photos"]),
@@ -359,7 +364,7 @@ SHOTS = {
     "schedules": ("schedules", 1280, 1000, "light", None),
     "schedules-agenda": ("schedules", 1280, 900, "light", "agenda"),
     "schedules-table": ("schedules", 1280, 860, "light", "table"),
-    "about": ("about", 1280, 760, "light", None),
+    "about": ("about", 1280, 900, "light", None),
     "login": ("login", 1280, 720, "light", None),
 }
 

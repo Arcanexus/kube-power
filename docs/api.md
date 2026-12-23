@@ -15,6 +15,7 @@ dates in UTC (`2026-12-21T10:00:00Z`).
 | `GET /api/clusters/{cluster}/apps/{app}/plan` | What a click does (stop for an app that runs, start for an app that is off): `steps` (`action`, `target`, `value`), `freedCpu`, `freedMem` and the `blockers` that refuse it now |
 | `POST /api/clusters/{cluster}/apps/{app}/stop` | Turn the app off: `202 {"state": "stopping"}`; the progress comes through the events |
 | `POST /api/clusters/{cluster}/apps/{app}/start` | Turn it back on: `202 {"state": "starting"}` |
+| `POST /api/notifications/test` | Send a test to every [notification target](notifications.md): `name`, `type`, `ok` and `error` of each. Permission `settings`; `409` without a target |
 | `GET /api/events` | Live states, as [Server-Sent Events](#live-events) |
 | `GET /api/history?cluster=…&app=…&user=…` | The last actions (100 by default), newest first: `at`, `cluster`, `app`, `action`, `user`, `result`, `durationS`, `reason` (why a schedule rule gave up, with `result` `skipped`) |
 | `GET /api/schedules` | The [schedule rules](schedules.md) that act on an app you see: `name`, `action`, `cron` or `at` (UTC, for a rule that runs once), `until` (empty without an end), `done` (a date that is over), `timezone`, `force`, `paused`, the `apps` (`cluster`, `name`), its `next` three starts, and the `runs`: the next three times with their `action` and `at`, ends included |

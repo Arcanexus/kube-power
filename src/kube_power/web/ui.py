@@ -228,7 +228,7 @@ def mount(app: FastAPI) -> None:
 
     @app.get("/about", include_in_schema=False)
     async def about(request: Request, cluster: str = "") -> HTMLResponse:
-        names = _clusters(request, cluster)
+        names, notifier = _clusters(request, cluster), request.app.state.notifier
         states = [a.state for a in api._cache(request).apps(names)]
         return _page(
             request,
@@ -239,6 +239,9 @@ def mount(app: FastAPI) -> None:
             apps_total=len(states),
             apps_off=states.count(AppState.OFF),
             started_at=started_at,
+            # the name of a target and its errors are for the one who configures them
+            targets=[(t, notifier.status.get(t.name)) for t in notifier.settings.targets] if login.can("settings") else [],
+            show_targets=login.can("settings"),
             components=[("Python", platform.python_version()), ("FastAPI", fastapi.__version__)],
         )
 

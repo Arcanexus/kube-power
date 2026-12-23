@@ -62,6 +62,18 @@ minute later. If the Secret is missing, kube-power runs, and its logs say that t
 **On the public ntfy.sh, anyone who knows a topic can read it**, and the messages name your apps, pods and clusters: choose a name that
 cannot be guessed, or a topic with access control and a token.
 
+## Try it
+
+The **About** page lists the targets with the result of the last message since the start, and its **Send a test** button sends one to each at
+once: a wrong token is found now, not the night of a failure. It needs the `settings` [permission](rbac.md), which admin has. The same with the
+API:
+
+```sh
+curl -H "X-API-Key: $KEY" -X POST https://kube-power.example.com/api/notifications/test
+```
+
+![About page](images/about.png)
+
 ## The webhook
 
 A `POST` with this JSON, for n8n, an Apprise server or a script:

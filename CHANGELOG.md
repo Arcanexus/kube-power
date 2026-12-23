@@ -19,7 +19,7 @@ All notable changes to this project are documented here. The format follows
   never run again and move to a **Done** list ([schedules](docs/schedules.md#dates)).
 - **Notifications**: a message on ntfy, Discord, Telegram or a webhook when a stop or a start fails, or when a schedule rule gives up on an app or a
   cluster. `notifications.targets` in the values, the secrets in existing Secrets ([notifications](docs/notifications.md)). New metric
-  `kube_power_notifications_total`.
+  `kube_power_notifications_total`. The About page shows the last result of each target and sends a test (`POST /api/notifications/test`).
 
 ### Security
 

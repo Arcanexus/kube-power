@@ -292,6 +292,24 @@
     } catch (e) { toast(t("js.unreachable")); }
   }
 
+  // One message to every notification target, and what each one answered in its line.
+  async function testNotifications(button) {
+    button.disabled = true;
+    try {
+      const response = await fetch("api/notifications/test", { method: "POST", headers: { Accept: "application/json" } });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) { toast(body.error || body.detail || t("js.refused", { status: response.status })); return; }
+      for (const result of body) {
+        const line = $(`[data-target="${CSS.escape(result.name)}"]`), text = result.ok ? t("js.notify_sent") : t("js.notify_failed", { error: result.error });
+        if (!line) continue;
+        line.textContent = text;
+        const time = $("time", line.parentElement); if (time) time.remove();
+      }
+      const failed = body.filter((result) => !result.ok).length;
+      toast(failed ? t("js.notify_some", { n: failed }) : t("js.notify_all"));
+    } catch (e) { toast(t("js.unreachable")); } finally { button.disabled = false; }
+  }
+
   // A stop is confirmed on its switch: the first click arms it, the second one stops the app. It is disarmed after a
   // while, by Escape, by a click elsewhere, when the focus leaves it or when the state changes.
   const ARMED = 6000, DOUBLE_CLICK = 400;
@@ -455,6 +473,7 @@
     const target = event.target.closest("button, a");
     if (armed && target !== armed.button) disarm();
     if (!target) return;
+    if (target.matches("[data-notify-test]")) { testNotifications(target); return; }
     if (target.matches("[data-theme-choice]")) { setTheme(target.dataset.themeChoice); return; }
     if (target.matches("[data-lang-choice]")) { setLanguage(target.dataset.langChoice); return; }
     if (target.matches("[data-state-choice]")) { $("[data-filter=state]").value = target.dataset.stateChoice; saveFilters(); applyFilters(); return; }

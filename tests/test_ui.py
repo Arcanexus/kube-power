@@ -4,12 +4,13 @@ from datetime import UTC, datetime
 from html.parser import HTMLParser
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from cronsim import CronSim
 
 from kube_power import __version__
 from kube_power import annotations as ann
-from kube_power.config import ScheduleRule, SchedulesSettings
+from kube_power.config import NotificationTarget, ScheduleRule, SchedulesSettings
 from kube_power.history import Entry
 from kube_power.resources import requests_annotation
 from kube_power.web import i18n, planning
@@ -434,6 +435,32 @@ def test_about_page():
         assert links[url]["target"] == "_blank" and links[url]["rel"] == "noopener", url
     assert "https://arcanexus.github.io/kube-power/" in links
     assert "k3s, lab" in main and "4 applications" in main
+
+
+def test_about_page_and_the_test_of_the_notifications(tmp_path, secret_dir, monkeypatch):
+    c, _ = _client(_settings())
+    with c:
+        page = c.get("/about").text
+        assert "Aucune cible" in page and "data-notify-test" not in page
+        r = c.post("/api/notifications/test")
+        assert r.status_code == 409 and r.json() == {"error": "no notification target in the configuration"}
+    settings = _bob(secret_dir, monkeypatch)
+    phone = NotificationTarget("phone", "ntfy", url="https://ntfy.test", topic="hidden-topic")
+    chat = NotificationTarget("chat", "discord", url_file=str(tmp_path / "missing"))
+    settings.notifications.targets = [phone, chat]
+    c, _ = _client(settings)
+    c.app.state.notifier.transport = httpx.MockTransport(lambda request: httpx.Response(200))
+    with c:
+        assert c.post("/api/notifications/test", auth=BOB).status_code == 403
+        assert "phone" not in c.get("/about", auth=BOB).text.split("<main", 1)[1]
+        admin = ("admin", "s3cret")
+        assert "rien d&#39;envoyé" in c.get("/about", auth=admin).text
+        first, second = c.post("/api/notifications/test", auth=admin).json()
+        assert first == {"name": "phone", "type": "ntfy", "ok": True, "error": ""}
+        assert not second["ok"] and "missing or empty" in second["error"]
+        page = c.get("/about", auth=admin).text
+        assert "dernier message envoyé" in page and "dernier message non envoyé" in page and "data-notify-test" in page
+        assert "ntfy.test" not in page and "hidden-topic" not in page
 
 
 def test_about_page_hides_invisible_clusters(secret_dir, monkeypatch):
