@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-23
+
+The Schedules page is easier to read, and **the default behavior of schedule rules changes**: read "Changed" before upgrading.
+
 ### Added
 
 - Schedules page: three views to switch between, **Week** (when each app will be off), **Agenda** (the next runs, day by day) and
