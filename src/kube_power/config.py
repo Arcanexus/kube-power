@@ -321,7 +321,10 @@ class ScheduleRule:
     # Five fields: minute, hour, day of the month, month, day of the week. Besides the usual syntax: names (MON-FRI),
     # FRI#1 (the first Friday of the month), 5L (the last one), L (the last day of the month).
     cron: str = ""
-    # When the period ends, a crontab too. Empty: the rule is a moment, and holds nothing.
+    # Instead of cron: once, at that date and time ("2026-12-24 20:00", in the time zone of the rule).
+    at: str = ""
+    # When the period ends, written like the start: a crontab, or a date and time. Empty: the rule is a moment, and
+    # holds nothing.
     until: str = ""
     timezone: str = ""  # empty: schedules.timezone
     # Which apps, by patterns (lab-*): a value of each list given must match, and at least one list is needed.
@@ -473,6 +476,32 @@ def _check_cron(key: str, cron: object) -> None:
         raise ValueError(f"{key} {cron!r} is not a crontab expression: {exc}") from None
 
 
+def local_time(value: object, zone: str) -> dt.datetime:
+    """A date and time of the config ("2026-12-24 20:00") in its time zone, in UTC. Like cronsim: a time the clocks skip
+    is the minute after the change, a time they repeat is the first one."""
+    # without quotes, YAML reads some of them by itself; one with only a date has no time
+    time = (
+        value if isinstance(value, dt.datetime) else dt.datetime.strptime(str(value).strip().replace("T", " "), "%Y-%m-%d %H:%M")
+    )
+    if time.tzinfo or time.second or time.microsecond:
+        raise ValueError("a date and a time to the minute, without an offset")
+    found = time.replace(tzinfo=ZoneInfo(zone)).astimezone(dt.UTC)
+    there = found.astimezone(ZoneInfo(zone))
+    if there.replace(tzinfo=None) != time:
+        while (found - dt.timedelta(minutes=1)).astimezone(ZoneInfo(zone)).utcoffset() == there.utcoffset():
+            found -= dt.timedelta(minutes=1)
+    return found
+
+
+def _check_date(key: str, value: object, zone: str) -> dt.datetime:
+    try:
+        return local_time(value, zone)
+    except (ValueError, OverflowError):
+        raise ValueError(
+            f'{key} {str(value)!r}, expected a date and a time between quotes, e.g. "2026-12-24 20:00" (no offset: see timezone)'
+        ) from None
+
+
 def check_schedules(schedules: SchedulesSettings) -> None:
     """Each rule has a name of its own, an action, a time that exists and something to act on."""
     _check_zone("schedules.timezone", schedules.timezone)
@@ -483,13 +512,20 @@ def check_schedules(schedules: SchedulesSettings) -> None:
         key = f"schedules.rules {rule.name!r}"
         if rule.action not in ("stop", "start"):
             raise ValueError(f"{key}: action {rule.action!r}, expected stop or start")
-        _check_cron(f"{key}: cron", rule.cron)
-        if rule.until != "":
+        if rule.timezone:
+            _check_zone(f"{key}: timezone", rule.timezone)
+        if rule.at != "":
+            if rule.cron != "":
+                raise ValueError(f"{key}: cron (it repeats) or at (once), not both")
+            start = _check_date(f"{key}: at", rule.at, rule.timezone or schedules.timezone)
+            if rule.until != "" and _check_date(f"{key}: until", rule.until, rule.timezone or schedules.timezone) <= start:
+                raise ValueError(f"{key}: until {str(rule.until)!r} is not after at {str(rule.at)!r}")
+        else:
+            _check_cron(f"{key}: cron", rule.cron)
+        if rule.at == "" and rule.until != "":
             _check_cron(f"{key}: until", rule.until)
             if rule.until.split() == rule.cron.split():
                 raise ValueError(f"{key}: until is the same as cron, the period would never end")
-        if rule.timezone:
-            _check_zone(f"{key}: timezone", rule.timezone)
         targets = (rule.apps, rule.categories, rule.clusters)
         if any(not isinstance(t, list) or not all(isinstance(v, str) for v in t) for t in targets):
             raise ValueError(f"{key}: apps, categories and clusters are each a list of names ([immich, lab-*])")

@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
 - Schedule rules can have an end, `until`: one rule says "off from 20:00 to 08:00", and **the rules that overlap combine**: the ones that
   keep an app off add up. The rules without `until` work as before ([schedules](docs/schedules.md#periods)). `GET /api/schedules` gives
   `until` and the next `runs`, ends included.
+- Schedule rules for one date: `at: "2026-12-24 20:00"`, with or without `until`. They come before the rules that repeat, and once over they
+  never run again and move to a **Done** list ([schedules](docs/schedules.md#dates)).
 
 ## [1.0.2] - 2026-12-23
 

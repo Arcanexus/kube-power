@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import Request
 
+from kube_power.config import local_time
 from kube_power.model import App, AppState
 from kube_power.schedule import Event, Timeline, forecast, stamp
 from kube_power.web import api
@@ -82,20 +83,25 @@ def _run(rule: dict, event: Event, times: Timeline) -> dict:
 def view(request: Request, clusters: list[str], one_cluster: bool, now: datetime | None = None) -> dict:
     """With one cluster chosen: the rules that act on it, and what they do there."""
     now = (now or datetime.now(UTC)).replace(microsecond=0)
-    default, rules, runs = request.app.state.settings.schedules.timezone, [], []
+    default, rules, over, runs = request.app.state.settings.schedules.timezone, [], [], []
     times = api.timeline(request)
     for rule, apps in api.visible_rules(request):
         apps = [a for a in apps if a.cluster in clusters]
         if one_cluster and not apps:
             continue
-        shown = {k: getattr(rule, k) for k in ("name", "action", "cron", "until", "force", "paused")}
+        shown = {k: getattr(rule, k) for k in ("name", "action", "cron", "at", "until", "force", "paused")}
         events = [] if rule.paused else list(itertools.islice(times.events(rule, now), RUNS))
         shown |= {"rule": rule, "apps": apps, "next": stamp(events[0].at) if events else "", "timezone": rule.timezone or default}
         shown |= {
             "next_action": events[0].action if events else "",
-            "text": describe(rule.cron),
-            "until_text": describe_until(rule.until),
+            "text": "" if rule.at else describe(rule.cron),
+            "until_text": "" if rule.at else describe_until(rule.until),
         }
+        for key in ("at", "until") if rule.at else ():  # dates are shown in the time zone of the browser, like the runs
+            shown[key] = stamp(local_time(shown[key], shown["timezone"])) if shown[key] else ""
+        if times.done(rule, now):
+            over.append(shown)
+            continue
         shown |= {"kinds": _kinds(shown), "search": _search([shown], apps)}
         rules.append(shown)
         runs += [_run(shown, e, times) for e in events if apps]
@@ -103,6 +109,7 @@ def view(request: Request, clusters: list[str], one_cluster: bool, now: datetime
     return {
         "now": stamp(now),
         "rules": rules,
+        "done": sorted(over, key=lambda r: r["until"] or r["at"], reverse=True),
         "runs": sorted(runs, key=lambda x: x["at"]),
         "shown_runs": RUNS,
         "counts": {k: sum(k in r["kinds"].split() for r in rules) for k in ("stop", "start", "paused")},

@@ -553,6 +553,25 @@ def test_schedules_periods():
         assert "démarrage par la règle late" in detail and "démarrage par la règle night" not in detail
 
 
+def test_schedules_once_and_done():
+    trip = ScheduleRule(name="trip", action="stop", at="2099-08-01 20:00", until="2099-08-15 08:00", apps=["immich"])
+    past = ScheduleRule(name="past", action="stop", at="2020-12-24 20:00", until="2021-01-04 08:00", apps=["n8n"])
+    c, _ = _client(_scheduled(trip, past))
+    with c:
+        coming, over = c.get("/api/schedules").json()
+        assert (coming["at"], coming["until"], coming["done"]) == ("2099-08-01T18:00:00Z", "2099-08-15T06:00:00Z", False)
+        assert coming["next"] == ["2099-08-01T18:00:00Z"] and [r["action"] for r in coming["runs"]] == ["stop", "start"]
+        assert over["done"] and over["next"] == over["runs"] == [] and over["until"] == "2021-01-04T07:00:00Z"
+        page = c.get("/schedules").text
+        views, done = page.split('<details class="panel done">')
+        assert 'data-rule="trip"' in views and "2099-08-15T06:00:00Z" in views and "une seule fois" in views
+        assert "past" not in views and 'data-rule="past"' in done and "Terminées" in done and "2020-12-24T19:00:00Z" in done
+    c, _ = _client(_scheduled(past))
+    with c:
+        page = c.get("/schedules").text
+        assert 'data-rule="past"' in page and "Aucune règle" not in page and "data-plan-view" not in page
+
+
 def test_schedules_page_without_rule():
     c, _ = _client(_settings())
     with c:

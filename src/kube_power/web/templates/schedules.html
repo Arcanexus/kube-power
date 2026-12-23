@@ -7,6 +7,7 @@
 {% if apps | length > 6 %}<details class="more"><summary>{{ t("schedules.more", n=(apps | length) - 6) }}</summary><ul class="app-chips">{% for a in apps[6:] %}{{ chip(a) }}{% endfor %}</ul></details>{% endif %}
 {% endmacro %}
 {% macro moment(at, show) %}<time datetime="{{ at }}" data-show="{{ show }}">{{ at | when }}</time>{% endmacro %}
+{% macro dates(r) %}{{ moment(r.at, "date") }}{% if r.until %} {{ t("schedules.until_date") }} {{ moment(r.until, "date") }}{% endif %}{% endmacro %}
 {% block content %}
 <div class="toolbar">
   <h1>{{ t("schedules.title") }}</h1>
@@ -66,7 +67,7 @@
     {% for r in plan.rules %}
     <article class="rule" data-plan-item data-rule="{{ r.name }}" data-kinds="{{ r.kinds }}" data-text="{{ r.search }}">
       <div>{{ action(r.action) }}</div>
-      <div class="rule-when"><h3>{{ r.text or r.cron }}{% if r.until %}, {{ r.until_text or t("schedules.until") ~ " " ~ r.until }}{% endif %}</h3><small>{{ r.name }} · {% if r.text %}<code>{{ r.cron }}</code> · {% endif %}{% if r.until_text %}<code>{{ r.until }}</code> · {% endif %}{{ r.timezone }}</small></div>
+      <div class="rule-when">{% if r.at %}<h3>{{ dates(r) }}</h3><small>{{ r.name }} · {{ t("schedules.once") }}</small>{% else %}<h3>{{ r.text or r.cron }}{% if r.until %}, {{ r.until_text or t("schedules.until") ~ " " ~ r.until }}{% endif %}</h3><small>{{ r.name }} · {% if r.text %}<code>{{ r.cron }}</code> · {% endif %}{% if r.until_text %}<code>{{ r.until }}</code> · {% endif %}{{ r.timezone }}</small>{% endif %}</div>
       <div class="rule-next">{% if r.next %}{{ moment(r.next, "day") }} <small data-rel="{{ r.next }}"></small>{% if r.next_action != r.action %} <small>{{ t("action.%s" % r.next_action) }}</small>{% endif %}{% else %}<span class="hint">{{ t("schedules.none_paused") }}</span>{% endif %}</div>
       <div>{% if r.apps %}{{ chips(r.apps) }}{% else %}<span class="hint">{{ t("schedules.no_app") }}</span>{% endif %}</div>
       <div class="rule-options">{% if r.paused %}<span class="badge badge-readonly">{{ icon("pause") }} {{ t("schedules.paused") | capitalize }}</span>{% endif %}{% if not r.force %}<span class="badge badge-warn" title="{{ t("schedules.not_forced_hint") }}">{{ icon("shield") }} {{ t("schedules.not_forced") }}</span>{% endif %}</div>
@@ -74,6 +75,20 @@
     {% endfor %}
   </section>
 </div>
-<p class="hint">{{ t("schedules.hint") }}</p>
+{% endif %}
+{% if plan.done %}
+<details class="panel done">
+  <summary>{{ t("schedules.done") }} <span class="count">{{ plan.done | length }}</span></summary>
+  <p class="hint">{{ t("schedules.done_hint") }}</p>
+  {% for r in plan.done %}
+  <article class="rule" data-rule="{{ r.name }}">
+    <div>{{ action(r.action) }}</div>
+    <div class="rule-when"><h3>{{ dates(r) }}</h3><small>{{ r.name }}</small></div>
+    <div>{% if r.apps %}{{ chips(r.apps) }}{% else %}<span class="hint">{{ t("schedules.no_app") }}</span>{% endif %}</div>
+  </article>
+  {% endfor %}
+</details>
+{% endif %}
+{% if plan.rules or plan.done %}<p class="hint">{{ t("schedules.hint") }}</p>
 {% else %}<p class="empty">{{ t("schedules.empty") }} <a href="https://github.com/Arcanexus/kube-power/wiki/Schedules" target="_blank" rel="noopener">{{ t("about.docs") }}</a></p>{% endif %}
 {% endblock %}

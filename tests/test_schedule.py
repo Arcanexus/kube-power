@@ -1,13 +1,13 @@
 import asyncio
 import logging
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from kube_power import annotations as ann
 from kube_power.actions import Actions
-from kube_power.config import ScheduleRule, SchedulesSettings, Settings, _build, check_schedules
+from kube_power.config import ScheduleRule, SchedulesSettings, Settings, _build, check_schedules, local_time
 from kube_power.history import Entry
 from kube_power.model import AppState
 from kube_power.schedule import Scheduler, Timeline, covers, forecast
@@ -172,6 +172,68 @@ def test_an_end_without_a_start_is_not_a_time():
     assert [(e.at, e.ending, e.action) for e in events] == [(_paris(25, 20), False, "stop"), (_paris(26, 8), True, "start")]
 
 
+def once(name="holidays", at="2026-12-22 20:00", until="2026-12-24 12:00", action="stop", **kw):
+    return rule(name, action, "", at=at, until=until, **kw)
+
+
+def test_a_date_wins_over_the_rules_that_repeat():
+    # the morning start does not undo the holidays; the night that ended during them does not count
+    assert _changes(night(), once(), until=(25, 12)) == [(20, False), (60, True), (68, False), (80, True)]
+    # held on for one evening: not stopped at 20:00, but at its end, since the night still runs
+    evening = once("party", "2026-12-22 19:00", "2026-12-22 23:00", "start")
+    assert _changes(night(), evening) == [(23, False), (32, True)]
+    # it is over at the end of the night, and says nothing more
+    assert _changes(night(), once("party", "2026-12-22 21:00", "2026-12-22 23:00", "start")) == [
+        (20, False),
+        (21, True),
+        (23, False),
+        (32, True),
+    ]
+    # two dates that disagree: off wins
+    assert _changes(once(until="2026-12-23 08:00"), evening) == [(20, False), (32, True)]
+
+
+def test_the_end_of_the_holidays_during_a_night():
+    assert _changes(once(until="2026-12-23 23:00"), night(), until=(24, 12)) == [(20, False), (56, True)]
+    both = [rule("off", "stop", "0 20 * * *"), rule("on", "start", "0 8 * * *")]
+    assert _changes(once(until="2026-12-23 23:00"), *both, until=(24, 12)) == [(20, False), (56, True)]
+
+
+def test_a_date_without_end():
+    assert _changes(once(until=""), until=(28, 12)) == [(20, False)]
+    # during a night, it leaves the app off after it; before the night, it does not
+    assert _changes(once(at="2026-12-22 23:00", until=""), night()) == [(20, False)]
+    assert _changes(once(at="2026-12-22 15:00", until=""), night()) == [(15, False), (32, True)]
+
+
+def test_a_date_that_is_over_never_runs_again():
+    r = once()
+    line = Timeline([r], PARIS)
+    assert not line.done(r, _paris(24, 11, 59)) and line.done(r, _paris(24, 12))
+    assert line.between(_paris(24, 12), _paris(24, 12) + timedelta(days=800)) == []
+    assert not line.done(rule(), _paris(24, 12))
+
+
+async def test_a_restart_long_after_a_date():
+    world = World([once()], start=_paris(24, 12, 11))
+    await world.tick()
+    await world.tick(_paris(28, 12))
+    assert world.runs.runs == []
+
+
+@pytest.mark.parametrize(
+    ("time", "utc"),
+    [
+        ("2026-12-24 20:00", "2026-12-24T19:00"),
+        (datetime(2026, 12, 24, 20), "2026-12-24T19:00"),  # YAML reads 2026-12-24 20:00:00 by itself
+        ("2027-03-28 02:30", "2027-03-28T01:00"),  # does not exist: right after the change, as with cron
+        ("2027-10-31 02:30", "2027-10-31T00:30"),  # exists twice: the first one
+    ],
+)
+def test_dates_in_the_time_zone(time, utc):
+    assert local_time(time, PARIS).strftime("%Y-%m-%dT%H:%M") == utc
+
+
 async def test_a_period_stops_then_starts():
     world = World([night(), night("late", 22, 10)], start=_paris(22, 19))
     for day, hour in ((22, 20), (22, 22), (23, 8), (23, 10)):
@@ -289,6 +351,17 @@ def test_settings():
         ({"until": "8:00"}, "until .* five fields"),
         ({"until": 8}, "until .* five fields"),
         ({"until": "0 23  * * MON-FRI"}, "never end"),
+        ({"cron": ""}, "five fields"),
+        ({"at": "2026-12-24 20:00"}, "not both"),
+        ({"until": "2026-12-24 20:00"}, "until .* five fields"),
+        ({"cron": "", "at": "2026-12-24"}, "a date and a time"),
+        ({"cron": "", "at": "2026-12-24T20:00:00Z"}, "a date and a time"),
+        ({"cron": "", "at": "2026-12-24 20:00+01:00"}, "a date and a time"),
+        ({"cron": "", "at": "2026-02-30 20:00"}, "a date and a time"),
+        ({"cron": "", "at": datetime(2026, 12, 24, 20, tzinfo=UTC)}, "a date and a time"),
+        ({"cron": "", "at": date(2026, 12, 24)}, "a date and a time"),
+        ({"cron": "", "at": "2026-12-24 20:00", "until": "0 8 * * *"}, "until .* a date and a time"),
+        ({"cron": "", "at": "2026-12-24 20:00", "until": "2026-12-24 20:00"}, "not after"),
         ({"apps": []}, "apps, categories or clusters"),
         ({"apps": "immich"}, "list of names"),
         ({"timezone": "Europe/Pari"}, "time zone"),
