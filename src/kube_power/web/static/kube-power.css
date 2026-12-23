@@ -236,6 +236,9 @@ main:focus { outline: none; }
 .run { display: grid; grid-template-columns: 4.6rem 7.5rem minmax(0, 1fr) auto; gap: .35rem .75rem; align-items: center; padding: .6rem 1.1rem; border-top: 1px solid var(--kp-line); }
 .run strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .run .action, .rule .action { justify-self: start; }
+.left-out { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+.left-out:not(:first-child) { margin-top: .35rem; }
+.left-out .app-chips li { font-weight: 400; }
 .rule { display: grid; grid-template-columns: 7.5rem minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.4fr) 13rem; gap: .35rem 1.1rem; align-items: center; padding: .7rem 1.1rem; }
 .rule[data-kinds="paused"] { background: var(--kp-off-soft); }
 .rule :is(.rule-when, .rule-next) small { display: block; overflow-wrap: anywhere; }

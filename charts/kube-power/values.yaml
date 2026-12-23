@@ -57,6 +57,7 @@ config:
     #  - name: media-night
     #    action: stop                # or start
     #    cron: "0 23 * * MON-FRI"    # also FRI#1 (first Friday of the month), L (last day of the month)
+    #    until: "0 7 * * *"          # optional: when it ends; the rules that keep an app off add up
     #    categories: [media]         # and/or apps: [immich], clusters: [lab]; patterns such as lab-*
     #    force: true                 # false: leave what someone did by hand (an app they turned off stays off)
     #    paused: false

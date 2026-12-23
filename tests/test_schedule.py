@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import random
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -9,7 +10,7 @@ from kube_power.actions import Actions
 from kube_power.config import ScheduleRule, SchedulesSettings, Settings, _build, check_schedules
 from kube_power.history import Entry
 from kube_power.model import AppState
-from kube_power.schedule import Scheduler, covers, due, forecast, upcoming
+from kube_power.schedule import Scheduler, Timeline, covers, forecast
 from kube_power.state import EventHub, StateCache
 from test_api import Cluster, Registry, _app, _settings, _sources
 
@@ -80,13 +81,23 @@ def _with_state(state, by, name="immich"):
 
 
 # --- times ----------------------------------------------------------------------------------------
-def test_due_and_upcoming_follow_the_time_zone():
+PARIS = "Europe/Paris"
+
+
+def _paris(day, hour, minute=0):
+    return datetime(2026, 12, day, hour - 1, minute, tzinfo=UTC)
+
+
+def _due(r, after, until):
+    return [e.at for e in Timeline([r], PARIS).between(after, until)]
+
+
+def test_times_follow_the_time_zone():
     r = rule()
-    assert due(r, "Europe/Paris", T23 - timedelta(minutes=1), T23) == T23
-    assert due(r, "Europe/Paris", T23, T23 + timedelta(minutes=5)) is None
-    assert due(r, "Europe/Paris", T23 - timedelta(days=3), T23 + timedelta(minutes=5)) == T23  # the latest only
-    assert due(rule(timezone="UTC"), "Europe/Paris", T23 - timedelta(minutes=1), T23) is None
-    assert upcoming(r, "Europe/Paris", T23, 2) == [T23 + timedelta(days=1), T23 + timedelta(days=2)]
+    assert _due(r, T23 - timedelta(minutes=1), T23) == [T23]
+    assert _due(r, T23, T23 + timedelta(minutes=5)) == []
+    assert _due(r, T23, T23 + timedelta(days=2)) == [T23 + timedelta(days=1), T23 + timedelta(days=2)]
+    assert _due(rule(timezone="UTC"), T23 - timedelta(minutes=1), T23) == []
 
 
 @pytest.mark.parametrize(("day", "utc"), [("2027-03-28", "2027-03-28T01:00"), ("2027-10-31", "2027-10-31T00:30")])
@@ -95,9 +106,133 @@ def test_a_time_changed_by_the_clock_runs_once(day, utc):
     r, runs = rule(cron="30 2 * * *"), []
     for minute in range(0, 12 * 60):
         now = start + timedelta(minutes=minute)
-        if at := due(r, "Europe/Paris", now - timedelta(minutes=1), now):
-            runs.append(at.strftime("%Y-%m-%dT%H:%M"))
+        runs += [at.strftime("%Y-%m-%dT%H:%M") for at in _due(r, now - timedelta(minutes=1), now)]
     assert runs == [utc]
+
+
+@pytest.mark.parametrize(("day", "hours"), [("2027-03-27", 11), ("2027-10-30", 13)])
+def test_a_period_over_a_clock_change(day, hours):
+    start = datetime.fromisoformat(f"{day}T20:00+02:00" if day > "2027-06" else f"{day}T20:00+01:00").astimezone(UTC)
+    line = Timeline([rule(cron="0 20 * * *", until="0 8 * * *")], PARIS)
+    first, end = line.between(start - timedelta(hours=1), start + timedelta(hours=20))
+    assert (first.at, first.ending, end.at, end.ending) == (start, False, start + timedelta(hours=hours), True)
+    assert line.active(line.rules[0], end.at - timedelta(minutes=1)) and not line.active(line.rules[0], end.at)
+
+
+# --- periods that combine -------------------------------------------------------------------------
+def night(name="night", start=20, end=8, action="stop", **kw):
+    return rule(name, action, f"0 {start} * * *", until=f"0 {end} * * *", **kw)
+
+
+def _changes(*rules, app=None, since=(22, 12), until=(23, 12)):
+    """When the app changes, in Paris hours of the days after."""
+    app = app or World([]).cache.get("k3s", "immich")
+    changes = forecast(app, Timeline(list(rules), PARIS), _paris(*since), _paris(*until))
+    return [((at - _paris(since[0], 1)).total_seconds() / 3600 + 1, on) for at, on in changes]
+
+
+def test_periods_combine():
+    assert _changes(night()) == [(20, False), (32, True)]
+    # the periods that keep an app off add up
+    assert _changes(night(), night("late", 22, 10)) == [(20, False), (34, True)]
+    assert _changes(night("late", 22, 10), night()) == [(20, False), (34, True)]
+    assert _changes(night(), night("inside", 22, 6)) == [(20, False), (32, True)]
+    # one that ends as another starts leaves no gap
+    assert _changes(night(), night("day", 8, 11)) == [(20, False), (35, True)]
+    # a period that is paused, or of another app, does not count
+    assert _changes(night(), night("late", 22, 10, paused=True)) == [(20, False), (32, True)]
+    assert _changes(night(), night("late", 22, 10, apps=["web"])) == [(20, False), (32, True)]
+
+
+def test_off_wins_over_on():
+    held_on = night("on", 18, 23, "start")
+    # it says on until 23:00, so off after: the end of the night does not turn it on
+    assert _changes(night(), held_on) == [(20, False)]
+    assert Timeline([held_on, night()], PARIS).holding(World([]).cache.get("k3s", "immich"), _paris(22, 21)).name == "night"
+
+
+def test_a_time_without_end_is_left_out_by_a_period():
+    assert _changes(night(), rule("early", "start", "0 6 * * *")) == [(20, False), (32, True)]
+    assert _changes(night("on", 18, 23, "start"), rule("evening", "stop", "0 20 * * *")) == [(23, False)]
+
+
+def test_the_end_of_a_period_leaves_what_the_other_rules_say():
+    # the only other rule stopped it before the period: it does not count
+    assert _changes(night(), rule("noon", "stop", "0 15 * * *")) == [(15, False), (32, True)]
+    # it stopped it during the period: it stays off
+    assert _changes(night(), rule("late", "stop", "0 23 * * *")) == [(20, False)]
+    # the others both stop and start it: their latest time counts, even before the period
+    both = [rule("off", "stop", "0 19 * * *"), rule("on", "start", "0 9 * * *")]
+    assert _changes(night(), *both) == [(19, False), (33, True)]
+
+
+def test_an_end_without_a_start_is_not_a_time():
+    r = rule(cron="0 20 * * FRI", until="0 8 * * *")
+    events = Timeline([r], PARIS).between(_paris(22, 12), _paris(28, 12))
+    assert [(e.at, e.ending, e.action) for e in events] == [(_paris(25, 20), False, "stop"), (_paris(26, 8), True, "start")]
+
+
+async def test_a_period_stops_then_starts():
+    world = World([night(), night("late", 22, 10)], start=_paris(22, 19))
+    for day, hour in ((22, 20), (22, 22), (23, 8), (23, 10)):
+        await world.tick(_paris(day, hour))
+        app = world.cache.get("k3s", "immich")
+        if world.runs.runs and world.runs.runs[-1][0] == ("stop" if app.state == AppState.ON else "start"):
+            _follow(world)
+    assert world.runs.runs == [("stop", "k3s", "immich", "schedule:night"), ("start", "k3s", "immich", "schedule:late")]
+
+
+def _follow(world):
+    """The cluster shows what the last action did."""
+    action, cluster, name, user = world.runs.runs[-1]
+    annotations = {ann.STATE: "off", ann.BY: user} if action == "stop" else {}
+    world.sources[cluster].objects["Application"][0] = _app(name, name, annotations=annotations)
+    world.cache.resync(cluster)
+
+
+async def test_a_click_during_a_period_is_left_until_its_end():
+    world = World([night(), rule("late", "stop", "0 23 * * *")], start=_paris(22, 20, 30))  # on: someone started it
+    await world.tick(_paris(22, 21))
+    assert world.runs.runs == []
+    await world.tick(T23)  # a rule that agrees applies its state again
+    assert world.runs.runs == [("stop", "k3s", "immich", "schedule:late")]
+
+
+@pytest.mark.parametrize(("start", "runs"), [((22, 23), []), ((23, 8, 5), ["start"]), ((23, 8, 15), [])])
+async def test_a_restart_during_a_period_or_after_its_end(start, runs):
+    world = World([night()], _with_state("off", "schedule:night"), start=_paris(*start))
+    await world.tick()
+    assert [r[0] for r in world.runs.runs] == runs
+
+
+@pytest.mark.parametrize(("by", "runs"), [("alex", []), ("schedule:night", ["start"])])
+async def test_an_end_leaves_what_someone_stopped_with_force_false(by, runs):
+    world = World([night(force=False)], _with_state("off", by), start=_paris(23, 7))
+    await world.tick(_paris(23, 8))
+    assert [r[0] for r in world.runs.runs] == runs
+
+
+@pytest.mark.parametrize("seed", range(8))
+async def test_the_forecast_says_what_the_loop_does(seed):
+    pick, rules = random.Random(seed), []
+    for i in range(4):
+        start, end = pick.sample(range(24), 2)
+        days = pick.choice(["*", "*", "MON-FRI", "WED"])
+        until = pick.choice(["", f"0 {end} * * *"])
+        rules.append(
+            rule(f"r{i}", pick.choice(["stop", "start"]), f"0 {start} * * {days}", until=until, force=pick.random() < 0.7)
+        )
+    now = _paris(22, 12, 30)
+    world = World(rules, start=now)
+    expected = forecast(world.cache.get("k3s", "immich"), world.scheduler.timeline, now, now + timedelta(days=4))
+    done = []
+    for hour in range(4 * 24):
+        at, before = _paris(22, 13) + timedelta(hours=hour), len(world.runs.runs)
+        await world.tick(at)
+        if len(world.runs.runs) > before:
+            done.append((at, world.runs.runs[-1][0] == "start"))
+            _follow(world)
+    assert done == expected
 
 
 def test_matches():
@@ -111,20 +246,20 @@ def test_matches():
 
 def test_forecast():
     now, week = T23 - timedelta(hours=1), T23 + timedelta(days=2)
-    night, morning = rule(), rule("morning", "start", "0 7 * * *")
+    evening, morning = rule(), rule("morning", "start", "0 7 * * *")
     immich = World([]).cache.get("k3s", "immich")
 
     def seen(app, *rules):
-        return [(at - T23, on) for at, on in forecast(app, list(rules), "Europe/Paris", now, week)]
+        return [(at - T23, on) for at, on in forecast(app, Timeline(list(rules), PARIS), now, week)]
 
     hours = [(timedelta(hours=h), on) for h, on in ((0, False), (8, True), (24, False), (32, True), (48, False))]
-    assert seen(immich, night, morning) == hours
+    assert seen(immich, evening, morning) == hours
     assert seen(immich, rule(paused=True), morning) == []  # already on
-    assert seen(immich, night, rule("last", "start")) == []  # the last of the list
+    assert seen(immich, evening, rule("last", "start")) == []  # the last of the list
     off = World([], _with_state("off", "alex")).cache.get("k3s", "immich")
-    assert seen(off, night, morning) == hours[1:]
+    assert seen(off, evening, morning) == hours[1:]
     polite = rule("morning", "start", "0 7 * * *", force=False)
-    assert seen(off, polite) == [] and seen(immich, night, polite) == hours
+    assert seen(off, polite) == [] and seen(immich, evening, polite) == hours
 
 
 # --- settings -------------------------------------------------------------------------------------
@@ -136,7 +271,7 @@ GOOD = {"name": "night", "action": "stop", "cron": "0 23 * * MON-FRI", "apps": [
 
 
 def test_settings():
-    schedules = _schedules(GOOD, {**GOOD, "name": "first", "cron": "0 20 * * FRI#1", "timezone": "UTC"})
+    schedules = _schedules(GOOD, {**GOOD, "name": "first", "cron": "0 20 * * FRI#1", "timezone": "UTC", "until": "0 8 * * *"})
     check_schedules(schedules)
     assert schedules.timezone == "Europe/Paris" and schedules.rules[1].timezone == "UTC"
 
@@ -150,6 +285,10 @@ def test_settings():
         ({"cron": "0 0 23 * * *"}, "five fields"),
         ({"cron": "0 0 30 2 *"}, "crontab"),
         ({"cron": 5}, "five fields"),
+        ({"until": "0 25 * * *"}, "until .* crontab"),
+        ({"until": "8:00"}, "until .* five fields"),
+        ({"until": 8}, "until .* five fields"),
+        ({"until": "0 23  * * MON-FRI"}, "never end"),
         ({"apps": []}, "apps, categories or clusters"),
         ({"apps": "immich"}, "list of names"),
         ({"timezone": "Europe/Pari"}, "time zone"),

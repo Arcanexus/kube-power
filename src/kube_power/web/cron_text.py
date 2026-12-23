@@ -50,3 +50,14 @@ def describe(cron: str) -> str:
         return ""
     text = t("cron.at", days=days, times=_join([f"{int(h):02}:{int(minute):02}" for h in hours.split(",")]))
     return text[0].upper() + text[1:]
+
+
+def describe_until(cron: str) -> str:
+    """The end of a period in words: "until 08:00", "until Monday at 08:00". Empty when it is not one of these shapes."""
+    if not re.fullmatch(r"\d+ \d+ \* \* \S+", " ".join(cron.split())):
+        return ""
+    minute, hour, _, _, weekday = cron.split()
+    time, day = f"{int(hour):02}:{int(minute):02}", _day(weekday)
+    if weekday == "*":
+        return t("cron.until", time=time)
+    return "" if day is None else t("cron.until_day", day=t(f"cron.day.{day}"), time=time)

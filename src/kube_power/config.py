@@ -321,6 +321,8 @@ class ScheduleRule:
     # Five fields: minute, hour, day of the month, month, day of the week. Besides the usual syntax: names (MON-FRI),
     # FRI#1 (the first Friday of the month), 5L (the last one), L (the last day of the month).
     cron: str = ""
+    # When the period ends, a crontab too. Empty: the rule is a moment, and holds nothing.
+    until: str = ""
     timezone: str = ""  # empty: schedules.timezone
     # Which apps, by patterns (lab-*): a value of each list given must match, and at least one list is needed.
     apps: list[str] = field(default_factory=list)
@@ -460,6 +462,17 @@ def _check_zone(key: str, name: object) -> None:
         raise ValueError(f"{key} {name!r}: unknown time zone, expected a name such as Europe/Paris or UTC") from None
 
 
+def _check_cron(key: str, cron: object) -> None:
+    if not isinstance(cron, str) or len(cron.split()) != 5:
+        raise ValueError(
+            f'{key} {cron!r}, expected five fields between quotes (minute hour day month weekday), e.g. "0 23 * * MON-FRI"'
+        )
+    try:
+        next(CronSim(cron, dt.datetime.now(dt.UTC)))
+    except (CronSimError, StopIteration) as exc:
+        raise ValueError(f"{key} {cron!r} is not a crontab expression: {exc}") from None
+
+
 def check_schedules(schedules: SchedulesSettings) -> None:
     """Each rule has a name of its own, an action, a time that exists and something to act on."""
     _check_zone("schedules.timezone", schedules.timezone)
@@ -470,15 +483,11 @@ def check_schedules(schedules: SchedulesSettings) -> None:
         key = f"schedules.rules {rule.name!r}"
         if rule.action not in ("stop", "start"):
             raise ValueError(f"{key}: action {rule.action!r}, expected stop or start")
-        if not isinstance(rule.cron, str) or len(rule.cron.split()) != 5:
-            raise ValueError(
-                f"{key}: cron {rule.cron!r}, expected five fields between quotes (minute hour day month weekday), "
-                'e.g. "0 23 * * MON-FRI"'
-            )
-        try:
-            next(CronSim(rule.cron, dt.datetime.now(dt.UTC)))
-        except CronSimError as exc:
-            raise ValueError(f"{key}: cron {rule.cron!r} is not a crontab expression: {exc}") from None
+        _check_cron(f"{key}: cron", rule.cron)
+        if rule.until != "":
+            _check_cron(f"{key}: until", rule.until)
+            if rule.until.split() == rule.cron.split():
+                raise ValueError(f"{key}: until is the same as cron, the period would never end")
         if rule.timezone:
             _check_zone(f"{key}: timezone", rule.timezone)
         targets = (rule.apps, rule.categories, rule.clusters)

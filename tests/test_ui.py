@@ -522,6 +522,37 @@ def test_schedules_week_and_rules_of_many_apps():
         assert "+ 3 autres" in c.get("/schedules").text
 
 
+def test_schedules_periods():
+    rules = [
+        ScheduleRule(name="night", action="stop", cron="0 20 * * *", until="0 8 * * *", apps=["immich", "n8n"], timezone="UTC"),
+        ScheduleRule(name="late", action="stop", cron="0 22 * * *", until="0 10 * * *", apps=["immich"], timezone="UTC"),
+        ScheduleRule(name="weekend", action="stop", cron="0 20 * * FRI", until="0 8 * * MON", clusters=["lab"], timezone="UTC"),
+        ScheduleRule(name="odd", action="stop", cron="0 20 1 * *", until="0 8 L * *", clusters=["lab"], timezone="UTC"),
+    ]
+    c, _ = _client(_scheduled(*rules))
+    with c:
+        plan = planning.view(SimpleNamespace(app=c.app), ["k3s", "lab"], False, datetime(2026, 12, 23, 12, tzinfo=UTC))
+        week = {a["name"]: a for a in plan["week"]}
+        assert (week["immich"]["bars"][0]["start"], week["immich"]["bars"][0]["end"]) == (
+            "2026-12-23T20:00:00Z",
+            "2026-12-24T10:00:00Z",
+        )
+        assert plan["counts"] == {"stop": 4, "start": 4, "paused": 0}
+        end = next(r for r in plan["runs"] if r["at"] == "2026-12-24T08:00:00Z")
+        assert (end["action"], end["held_by"]) == ("start", "late")
+        assert ([a.name for a in end["apps"]], [a.name for a in end["left"]]) == (["n8n"], ["immich"])
+        page = c.get("/schedules").text
+        assert "Tous les jours à 20:00, jusqu&#39;à 08:00" in page and "jusqu&#39;au lundi à 08:00" in page
+        assert "jusqu&#39;à 0 8 L * *" in page and "gardées par late" in page and "fin de night" in page
+        night = c.get("/api/schedules").json()[0]
+        assert night["until"] == "0 8 * * *" and len(night["next"]) == len(night["runs"]) == 3
+        assert {r["action"] for r in night["runs"]} == {"stop", "start"}
+        assert night["next"][0] in [r["at"] for r in night["runs"]]
+        detail = c.get("/apps/k3s/immich").text
+        # the end of the night does nothing: late still keeps the app off
+        assert "démarrage par la règle late" in detail and "démarrage par la règle night" not in detail
+
+
 def test_schedules_page_without_rule():
     c, _ = _client(_settings())
     with c:
