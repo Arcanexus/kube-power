@@ -17,8 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from kube_power.model import AppState
 from kube_power.placement import NodeFit, Placement
 from kube_power.resources import NodeUsage
-from kube_power.web import api, login
-from kube_power.web.cron_text import describe
+from kube_power.web import api, login, planning
 from kube_power.web.i18n import COOKIE as LANG_COOKIE
 from kube_power.web.i18n import LOCALES, cpu, mem, t
 from kube_power.web.templating import STATIC, templates
@@ -220,11 +219,8 @@ def mount(app: FastAPI) -> None:
 
     @app.get("/schedules", include_in_schema=False)
     async def schedules(request: Request, cluster: str = "") -> HTMLResponse:
-        names = _clusters(request, cluster)
-        rules = [{**r, "text": describe(r["cron"])} for r in await api.schedules(request)]
-        if cluster:  # the rules that act on it, and what they do there
-            rules = [{**r, "apps": apps} for r in rules if (apps := [a for a in r["apps"] if a["cluster"] in names])]
-        return _page(request, "schedules.html", "schedules", cluster, rules=rules)
+        plan = planning.view(request, _clusters(request, cluster), bool(cluster))
+        return _page(request, "schedules.html", "schedules", cluster, plan=plan)
 
     def _found(request: Request, cluster: str, name: str):
         app_ = api._app(request, cluster, name)

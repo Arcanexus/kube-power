@@ -388,8 +388,63 @@
     const locale = navigator.language.startsWith(LANG) ? navigator.language : LANG;
     $$("time[datetime]", root).forEach((time) => {
       const date = new Date(time.getAttribute("datetime"));
-      if (!isNaN(date)) time.textContent = date.toLocaleString(locale, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      if (isNaN(date)) return;
+      const two = (n) => String(n).padStart(2, "0");
+      time.textContent = time.dataset.show === "short" ? two(date.getHours()) + (date.getMinutes() ? ":" + two(date.getMinutes()) : "") : date.toLocaleString(locale, TIMES[time.dataset.show] || TIMES.full);
     });
+  }
+  const TIMES = {
+    full: { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" },
+    day: { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
+    hour: { hour: "2-digit", minute: "2-digit" },
+  };
+
+  // --- schedules: three views of the same rules, the same filters --------------------------------------
+  const PLAN_VIEWS = ["week", "agenda", "table"];
+  const DAY = 86400000;
+  function planView(view) {
+    $("[data-plan]").dataset.plan = view;
+    $$("[data-plan-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.planView === view)));
+  }
+  function planDay(date, short) {  // "Today, Wednesday 23 December", or "Today" and "Fri 25" over the week
+    const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / DAY);
+    const near = days < 2 ? new Intl.RelativeTimeFormat(LANG, { numeric: "auto" }).format(days, "day") : "";
+    const name = date.toLocaleDateString(LANG, short ? { weekday: "short", day: "numeric" } : { weekday: "long", day: "numeric", month: "long" });
+    const text = near ? (short ? near : near + ", " + name) : name;
+    return text[0].toUpperCase() + text.slice(1);
+  }
+  function planFilter() {
+    const words = plain($("[data-plan-search]").value.trim()).split(/\s+/), kind = $("[data-plan-kind][aria-pressed=true]").dataset.planKind;
+    const matches = (item) => { const text = plain(item.dataset.text); return words.every((w) => text.includes(w)) && (!kind || item.dataset.kinds.split(" ").includes(kind)); };
+    $$("[data-plan-item]").forEach((item) => { item.hidden = !matches(item); });
+    $("[data-plan-none]").hidden = Boolean($(".rule[data-plan-item]:not([hidden])"));
+    const agenda = $("[data-agenda]"); let last = "";
+    $$(".day", agenda).forEach((day) => day.remove());
+    $$(".run:not([hidden])", agenda).forEach((run, i) => {
+      if (i >= Number(agenda.dataset.max)) { run.hidden = true; return; }
+      const day = planDay(new Date(run.dataset.at));
+      if (day !== last) { const title = document.createElement("h3"); title.className = "day"; title.textContent = last = day; run.before(title); }
+    });
+  }
+  function wirePlan() {
+    const plan = $("[data-plan]"); if (!plan) return;
+    const start = new Date(plan.dataset.now), relative = new Intl.RelativeTimeFormat(LANG, { numeric: "always", style: "short" });
+    $$("[data-rel]", plan).forEach((e) => {
+      const minutes = Math.max(1, Math.round((new Date(e.dataset.rel) - Date.now()) / 60000));
+      e.textContent = minutes < 60 ? relative.format(minutes, "minute") : minutes < 36 * 60 ? relative.format(Math.round(minutes / 60), "hour") : relative.format(Math.round(minutes / 1440), "day");
+    });
+    // the days of the browser's time zone: a line at each midnight, and its name above
+    const days = [[0, start]];
+    for (let i = 1; i <= 7; i++) { const day = new Date(start); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + i); const left = (day - start) / (7 * DAY) * 100; if (left < 100) days.push([left, day]); }
+    days.forEach(([left, day], i) => {
+      const next = days[i + 1] ? days[i + 1][0] : 100;
+      const name = document.createElement("span"); name.style.left = left + "%"; name.style.width = next - left + "%"; name.textContent = next - left > 8 ? planDay(day, true) : "";
+      $("[data-days]").append(name);
+      if (i) $$("[data-ticks]").forEach((track) => { const tick = document.createElement("li"); tick.className = "tick"; tick.setAttribute("role", "presentation"); tick.style.left = left + "%"; track.prepend(tick); });
+    });
+    $$(".off-time", plan).forEach((bar) => { bar.title = $(".off-long", bar).textContent; });
+    const kept = store("kp-plan-view"); if (PLAN_VIEWS.includes(kept)) planView(kept);
+    planFilter();
   }
 
   // --- wiring --------------------------------------------------------------------------------------
@@ -400,6 +455,8 @@
     if (target.matches("[data-theme-choice]")) { setTheme(target.dataset.themeChoice); return; }
     if (target.matches("[data-lang-choice]")) { setLanguage(target.dataset.langChoice); return; }
     if (target.matches("[data-state-choice]")) { $("[data-filter=state]").value = target.dataset.stateChoice; saveFilters(); applyFilters(); return; }
+    if (target.matches("[data-plan-view]")) { store("kp-plan-view", target.dataset.planView); planView(target.dataset.planView); return; }
+    if (target.matches("[data-plan-kind]")) { $$("[data-plan-kind]").forEach((b) => b.setAttribute("aria-pressed", String(b === target))); planFilter(); return; }
     if (target.matches("[data-close]")) { closeDetail(); return; }
     if (target.matches("[data-detail]")) { openDetail(keyOf(target), target); return; }
     if (target.matches(".sort")) { sortTable(target); return; }
@@ -412,7 +469,7 @@
   document.addEventListener("change", (event) => {
     if (event.target.matches("[data-autosubmit]")) event.target.form.submit();
   });
-  document.addEventListener("input", (event) => { if (event.target.matches("[data-filter]")) { saveFilters(); applyFilters(); } });
+  document.addEventListener("input", (event) => { if (event.target.matches("[data-filter]")) { saveFilters(); applyFilters(); } else if (event.target.matches("[data-plan-search]")) planFilter(); });
   document.addEventListener("keydown", (event) => { if (event.key !== "Escape") return; clearPreview(); if (armed) disarm(); else closeDetail(); });
   document.addEventListener("focusout", (event) => { if (armed && event.target === armed.button) disarm(); });
 
@@ -426,6 +483,7 @@
     localTimes();
     restoreFilters();
     if (view === "nodes") wirePreview();
+    wirePlan();
     if ($("[data-app]")) { connect(); setInterval(refetch, REFRESH); }
   });
 })();

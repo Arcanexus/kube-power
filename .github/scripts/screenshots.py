@@ -334,7 +334,9 @@ SHOTS = {
     "confirm": ("cards", 1280, 900, "light", "confirm"),
     "dark": ("cards", 1280, 900, "dark", None),
     "phone": ("cards", 390, 844, "light", None),
-    "schedules": ("schedules", 1280, 760, "light", None),
+    "schedules": ("schedules", 1280, 1000, "light", None),
+    "schedules-agenda": ("schedules", 1280, 900, "light", "agenda"),
+    "schedules-table": ("schedules", 1280, 640, "light", "table"),
     "about": ("about", 1280, 760, "light", None),
     "login": ("login", 1280, 720, "light", None),
 }
@@ -367,6 +369,8 @@ async def shoot(names):
                 await page.hover('.block[data-app="k3s/immich"]')
             elif action == "placement":
                 await page.hover('.off-row[data-app="k3s/jellyfin"] .state')
+            elif action in ("agenda", "table"):
+                await page.click(f'[data-plan-view="{action}"]')
             await page.wait_for_timeout(300)
             await page.screenshot(path=str(IMAGES / f"{name}.png"))
             await page.close()

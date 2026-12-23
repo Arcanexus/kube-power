@@ -72,6 +72,28 @@ def due(rule: ScheduleRule, timezone: str, after: datetime, until: datetime) -> 
     return found
 
 
+def forecast(app: App, rules: list[ScheduleRule], timezone: str, now: datetime, until: datetime) -> list[tuple[datetime, bool]]:
+    """When the rules will turn the app on (True) or off (False), if nobody touches it and nothing refuses."""
+    times: dict[datetime, ScheduleRule] = {}
+    for rule in rules:
+        if rule.paused or not acts_on(rule, app):
+            continue
+        for at in _times(rule, timezone, now):
+            if at > until:
+                break
+            times[at] = rule  # at the same minute, the last rule of the list
+    on = {AppState.ON: True, AppState.STARTING: True, AppState.OFF: False, AppState.STOPPING: False}.get(app.state)
+    ours, changes = app.by.startswith(USER), []
+    for at in sorted(times):
+        rule = times[at]
+        wanted = rule.action == "start"
+        if on is wanted or not (rule.force or ours or (on and not wanted)):
+            continue
+        on, ours = wanted, True
+        changes.append((at, wanted))
+    return changes
+
+
 @dataclass
 class Job:
     """A rule whose time has come, on the clusters not looked at yet."""

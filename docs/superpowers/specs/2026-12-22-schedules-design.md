@@ -46,4 +46,4 @@ list), `force`, `paused`. A mistake stops kube-power at startup, like every othe
 - `config.py`: `SchedulesSettings`, `ScheduleRule`, checks.
 - `actions.py`: plan and run an action, moved out of the API so that a click and a rule go through the same code.
 - `schedule.py`: which rules are due, on which apps, retries and catch-up; one loop in the process (one replica, `Recreate`).
-- `web/`: the Schedules page, the next actions in the detail panel, `GET /api/schedules`, texts in English and French.
+- `web/`: the Schedules page (week, agenda and table views of the same rules, `planning.py`; asked by Alex on 2026-12-23), the next actions in the detail panel, `GET /api/schedules`, texts in English and French.
