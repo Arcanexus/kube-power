@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Schedule rules always run, whatever was done before**: a start also turns on the apps someone turned off by hand, and a stop or a
+  start also takes the apps someone left in error or interrupted. **Before upgrading**, add `force: false` to the rules that must
+  keep the old behavior; `force: true` is now the default and can be removed. `force: false` is accepted on a stop too
+  ([schedules](docs/schedules.md#what-a-rule-does)).
+- `force` and `paused` of a rule must be `true` or `false`: a text such as `"false"` is refused at startup.
+
 ## [1.0.1] - 2026-12-23
 
 Fixes only. Nothing to change in the values, unless the ingress controller reaches kube-power from public addresses (see

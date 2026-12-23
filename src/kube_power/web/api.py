@@ -192,8 +192,8 @@ def visible_rules(request: Request) -> list[tuple[ScheduleRule, list[App]]]:
 
 
 def planned(request: Request, app: App) -> list[tuple[str, ScheduleRule]]:
-    """The next time of each rule that acts on an app, the soonest first. Not the starts that will leave it off,
-    because someone turned it off by hand."""
+    """The next time of each rule that acts on an app, the soonest first. Not the starts with force: false that will
+    leave it off, because someone turned it off by hand."""
     schedules, now = request.app.state.settings.schedules, datetime.now(UTC)
     rules = [r for r in schedules.rules if not r.paused and acts_on(r, app)]
     if app.state != AppState.ON and not app.by.startswith(USER):

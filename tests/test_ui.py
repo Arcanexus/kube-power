@@ -426,7 +426,7 @@ def test_static_and_formats():
 
 
 NIGHT = ScheduleRule(name="night", action="stop", cron="0 23 * * MON-FRI", apps=["*"])
-LAB = ScheduleRule(name="lab-morning", action="start", cron="*/5 7 * * *", clusters=["lab"], force=True, timezone="UTC")
+LAB = ScheduleRule(name="lab-morning", action="start", cron="*/5 7 * * *", clusters=["lab"], force=False, timezone="UTC")
 PAUSED = ScheduleRule(name="first", action="stop", cron="0 20 * * FRI#1", categories=["none"], paused=True)
 
 
@@ -441,7 +441,7 @@ def test_schedules_page():
     with c:
         page = c.get("/schedules").text
         assert "Du lundi au vendredi à 23:00" in page and "Le premier vendredi du mois à 20:00" in page
-        assert "Europe/Paris" in page and "*/5 7 * * *" in page and "même celles éteintes à la main" in page
+        assert "Europe/Paris" in page and "*/5 7 * * *" in page and page.count("respecte ce qui a été fait à la main") == 1
         assert "en pause" in page and "aucune application pour l" in page
         assert "argocd <small>" not in page and "immich <small>k3s</small>" in page  # protected: never stopped
         assert page.count("<time datetime=") == 6  # 3 for each rule that is not paused
@@ -453,11 +453,14 @@ def test_schedules_page():
         assert "planifiées" not in c.get("/apps/k3s/argocd").text
 
 
-@pytest.mark.parametrize(("by", "shown"), [("alex", False), ("schedule:night", True)])
-def test_detail_only_announces_a_start_that_will_happen(by, shown):
+@pytest.mark.parametrize(
+    ("by", "force", "shown"), [("alex", True, True), ("alex", False, False), ("schedule:night", False, True)]
+)
+def test_detail_only_announces_a_start_that_will_happen(by, force, shown):
     sources = _sources()
     sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations={ann.STATE: "off", ann.BY: by})
-    c, _ = _client(_scheduled(ScheduleRule(name="morning", action="start", cron="0 7 * * *", apps=["immich"])), sources)
+    morning = ScheduleRule(name="morning", action="start", cron="0 7 * * *", apps=["immich"], force=force)
+    c, _ = _client(_scheduled(morning), sources)
     with c:
         assert ("démarrage par la règle morning" in c.get("/apps/k3s/immich").text) is shown
 
@@ -474,7 +477,7 @@ def test_schedules_api_and_hidden_clusters(secret_dir, monkeypatch):
         night, lab = c.get("/api/schedules").json()
         assert night["name"] == "night" and night["timezone"] == "Europe/Paris" and len(night["next"]) == 3
         assert {"cluster": "k3s", "name": "immich"} in night["apps"]
-        assert lab["apps"] == [{"cluster": "lab", "name": "web"}] and lab["force"] and not lab["paused"]
+        assert lab["apps"] == [{"cluster": "lab", "name": "web"}] and not lab["force"] and night["force"] and not lab["paused"]
     settings = _bob(secret_dir, monkeypatch)
     settings.schedules = SchedulesSettings(rules=[NIGHT, LAB, PAUSED])
     c, _ = _client(settings)

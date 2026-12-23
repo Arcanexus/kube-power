@@ -186,11 +186,11 @@ class Scheduler:
 
     @staticmethod
     def _makes_sense(app: App, rule: ScheduleRule) -> bool:
-        ours = app.by.startswith(USER)
+        """Always, unless the app is already as the rule wants it. With force: false, what someone did is left."""
+        allowed = rule.force or app.by.startswith(USER)
         if rule.action == "stop":
-            # an app left in error or interrupted by someone is theirs to look at
-            return app.switchable and (app.state == AppState.ON or (app.state != AppState.OFF and ours))
-        return app.state != AppState.ON and (ours or rule.force)
+            return app.switchable and (app.state == AppState.ON or (app.state != AppState.OFF and allowed))
+        return app.state != AppState.ON and allowed
 
     async def _done_since(self, app: App, at: datetime) -> bool:
         """After a restart: the rule already ran, or someone acted on the app since."""

@@ -274,7 +274,7 @@ def demo_app(auth: bool = False):
             ScheduleRule("media-night", "stop", "0 23 * * MON-FRI", categories=["media", "photos"]),
             ScheduleRule("media-morning", "start", "0 7 * * MON-FRI", categories=["media", "photos"]),
             ScheduleRule("lab-weekend", "stop", "0 20 * * FRI", clusters=["lab"]),
-            ScheduleRule("documents-month-end", "start", "0 6 L * *", categories=["documents"], force=True),
+            ScheduleRule("documents-month-end", "start", "0 6 L * *", categories=["documents"], force=False),
             ScheduleRule("awx-first-friday", "stop", "0 20 * * FRI#1", timezone="UTC", apps=["awx"], paused=True),
         ]
     )
