@@ -6,16 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-`v1.0.0-rc.1` is the first release candidate preparing v1.0.0 (one version, 1.0.0, for the app, the image
-and the chart).
+## [1.0.0] - 2026-12-23
+
+First stable version. kube-power turns Argo CD applications off and on, by hand or on a schedule, to free CPU and memory,
+and never deletes anything: a switch per app, three views (Cards, Table, Nodes), several clusters, login, SSO and roles.
 
 ### Added
 
 - Schedules: rules in the configuration (`config.schedules`) turn apps off and on at given times, with a crontab format extended with
   `FRI#1`, `5L`, `L` and time zones. A start only turns on what a rule turned off, unless `force`; a refused stop is tried again for
   30 minutes; a restart catches up the last 10 minutes. New Schedules page, next actions in the detail panel, `GET /api/schedules`.
-- Nodes view: a gauge of the CPU used opens the row of each node. "Loaded" becomes "CPU overload", for the CPU only, and
-  "memory overload" says the other case.
+- Nodes view: a gauge of the CPU used opens the row of each node; "CPU overload" and "memory overload" mark the nodes over 80 %.
 - Nodes view: where an app that is off should fit follows its pods one by one (replicas saved at the stop), `nodeSelector`,
   node affinity, taints and tolerations, affinity between pods and the number of pods of a node, and says which rule keeps it
   away; a card shows its limits and its rules. A limit over the free memory is a warning.
@@ -41,7 +42,6 @@ and the chart).
   longer overflows at 768 px.
 - The theme and the language are chosen directly in the user menu; "read only" is said once, above the apps.
 - A red border on the card of an app that is off.
-- Dark theme: the card of an app that is off is dark too, its name was unreadable.
 - Table view: the links to Argo CD and to the app come first in the actions, aligned from row to row.
 - Project skeleton: package `kube_power`, JSON logs, tests pipeline (ruff, pytest, 90 % coverage
   threshold, coverage badge) and Dependabot for pip, Docker and GitHub Actions.
@@ -109,8 +109,3 @@ and the chart).
   main (`.github/scripts/docs_to_wiki.py`, a page missing from its list fails the tests), and the product
   website `site/` on GitHub Pages with the screenshots of `docs/images/`. README with features, screenshots
   and quick start.
-
-### Fixed
-
-- The detail panel opens on the right, over the page, and the messages float again: since `v1.0.0-rc.2` both were at the very
-  bottom of the page, their rules lost in an unclosed comment of the style sheet.
