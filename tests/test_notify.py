@@ -341,7 +341,8 @@ async def test_what_a_rule_gives_up_is_told():
     from test_api import _sources
     from test_schedule import T23, World, rule
 
-    world, told = World([rule(apps=["n8n", "web"])], _sources(job_running=True), list_clusters=("k3s",)), []
+    rules = [rule(apps=["n8n", "web"]), rule("lab", apps=["web"], clusters=["k3s"])]
+    world, told = World(rules, _sources(job_running=True), list_clusters=("k3s",)), []
     world.actions.notify = told.append
     await world.tick(T23)
     await world.tick(T23 + timedelta(minutes=30))
@@ -350,3 +351,24 @@ async def test_what_a_rule_gives_up_is_told():
         ("skipped", "k3s", "n8n", "stop", "schedule:night"),
     ]
     assert told[1].reason
+
+
+@pytest.mark.parametrize(
+    ("rules", "told"),
+    [
+        (["immich"], []),  # nothing of this rule on lab
+        (["web"], [("unreachable", "lab", "stop", "schedule:night")]),
+    ],
+)
+async def test_a_cluster_that_does_not_answer_is_only_told_for_what_was_to_do(rules, told, monkeypatch):
+    from datetime import timedelta
+
+    from test_schedule import T23, World, rule
+
+    world, problems = World([rule(apps=rules)]), []
+    world.actions.notify = problems.append
+    reachable = world.cache.reachable
+    monkeypatch.setattr(world.cache, "reachable", lambda c: (False, "down") if c == "lab" else reachable(c))
+    await world.tick(T23)
+    await world.tick(T23 + timedelta(minutes=30))
+    assert [(p.type, p.cluster, p.action, p.user) for p in problems] == told

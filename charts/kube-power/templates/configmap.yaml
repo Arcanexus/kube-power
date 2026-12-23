@@ -83,13 +83,16 @@
 {{- if and (or $urlKey $tokenKey) (not $t.existingSecret) }}
 {{- fail (printf "notifications.targets[%d].existingSecret is required (Secret holding the URL or the token)" $i) }}
 {{- end }}
+{{- if and $t.existingSecret (not (or $urlKey $tokenKey)) }}
+{{- fail (printf "notifications.targets[%d]: say what existingSecret holds, with tokenKey or urlKey" $i) }}
+{{- end }}
 {{- if and (eq $type "discord") $t.url }}
 {{- fail (printf "notifications.targets[%d].url: the URL of a Discord webhook is a secret, put it in existingSecret (key url)" $i) }}
 {{- end }}
 {{- $target := dict "name" $name "type" $type }}
 {{- with $t.url }}{{ $_ := set $target "url" . }}{{ end }}
-{{- with $t.topic }}{{ $_ := set $target "topic" (toString .) }}{{ end }}
 {{- /* a number of YAML is a float here, which would be written -1.001e+12 */ -}}
+{{- with $t.topic }}{{ $_ := set $target "topic" (ternary . (printf "%d" (int64 .)) (kindIs "string" .)) }}{{ end }}
 {{- with $t.chatId }}{{ $_ := set $target "chatId" (ternary . (printf "%d" (int64 .)) (kindIs "string" .)) }}{{ end }}
 {{- with $urlKey }}{{ $_ := set $target "urlFile" (printf "/etc/kube-power/notifications/%d/%s" $i .) }}{{ end }}
 {{- with $tokenKey }}{{ $_ := set $target "tokenFile" (printf "/etc/kube-power/notifications/%d/%s" $i .) }}{{ end }}

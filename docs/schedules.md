@@ -89,6 +89,9 @@ already started more than 10 minutes before kube-power reads it does not act at 
 `at` instead of `cron` makes a rule that runs once, with or without an end: `at: "2026-12-24 20:00"`, `until: "2027-01-04 08:00"`. The
 times are in the `timezone` of the rule; an offset (`+01:00`, `Z`) or a day without a time is refused at startup.
 
+If kube-power is down at the end, it turns the apps back on when it runs again, unless someone acted on them or another rule keeps them
+off. **Do not remove a rule before its end**: nothing would turn its apps back on. Turn them on yourself, or move `until` closer.
+
 Once its last time is over, the rule never runs again, also after a restart. kube-power does not write in git: the rule stays in the values
 until you remove it, and does nothing there. The Schedules page moves it to a folded **Done** list, and the history keeps its actions.
 
@@ -103,6 +106,9 @@ until you remove it, and does nothing there. The Schedules page moves it to a fo
 5. **At the end of the last period**, the app gets what its other rules say of that time. If they turn it both off and on, their latest time
    counts: a period that ends at 23:00 leaves the app off until the morning if its night started at 20:00. If they only do one of the two,
    their latest time counts if it came during the period. Else the app gets the opposite of the period.
+
+`force` is the one of the rule that acts: an app someone turned off comes back at the end of the last period if that rule is forced, which is
+the default. At the same minute, a forced rule goes first.
 
 A rule that is `paused` does not count, nor does a rule for one date that is over.
 

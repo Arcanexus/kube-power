@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
+Notifications when something fails, and schedule rules that have an end, run once and combine. The configurations of 1.0.x keep working without a
+change.
+
 ### Added
 
 - `GET /api/summary`: the apps that are on, off and in error, and what the ones that are off free, in one call for a home dashboard, with an

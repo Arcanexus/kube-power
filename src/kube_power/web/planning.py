@@ -50,7 +50,9 @@ def _week(request: Request, app: App, rules: list[dict], times: Timeline, now: d
     changes = forecast(app, times, now, now + WEEK)
     following = [("start" if on else "stop", stamp(at)) for at, on in changes[:1]]
     if not following:  # a rule that runs later than this week
-        following = [(action, at) for at, _, action in api.planned(request, app) if at > stamp(now + WEEK)][:1]
+        done = {AppState.ON: "start", AppState.OFF: "stop"}.get(app.state)  # what would change nothing is not an action
+        coming = [(action, at) for at, _, action in api.planned(request, app) if at > stamp(now + WEEK)]
+        following = [f for f in coming if f[0] != done][:1]
     return {
         "name": app.name,
         "cluster": app.cluster,

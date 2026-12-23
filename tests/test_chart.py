@@ -182,12 +182,21 @@ def test_chart_notifications(tmp_path):
 
 
 @needs_helm
+def test_chart_notifications_of_old_values_and_a_numeric_topic(tmp_path):
+    render(tmp_path, {"notifications": None})  # helm upgrade --reuse-values from 1.0.x has no such key
+    docs = render(tmp_path, {"notifications": {"targets": [{**TARGETS[0], "topic": 1234567}]}})
+    config = yaml.safe_load(docs[("ConfigMap", "kp-kube-power")]["data"]["config.yaml"])
+    assert config["notifications"]["targets"][0]["topic"] == "1234567"
+
+
+@needs_helm
 @pytest.mark.parametrize(
     "target",
     [
         {"name": "chat", "type": "discord", "url": "https://discord.com/api/webhooks/1/x", "existingSecret": "d"},
         {"name": "chat", "type": "discord"},
         {"name": "phone", "type": "ntfy", "url": "https://ntfy.sh", "topic": "kp", "token": "x"},
+        {"name": "phone", "type": "ntfy", "url": "https://ntfy.sh", "topic": "kp", "existingSecret": "ntfy"},
     ],
 )
 def test_chart_refuses_a_secret_in_the_values(tmp_path, target):

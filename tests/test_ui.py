@@ -599,6 +599,14 @@ def test_schedules_once_and_done():
         assert 'data-rule="past"' in page and "Aucune règle" not in page and "data-plan-view" not in page
 
 
+def test_week_does_not_announce_what_is_already_done():
+    trip = ScheduleRule(name="trip", action="stop", at="2026-12-20 20:00", until="2099-01-20 08:00", apps=["immich"])
+    c, _ = _client(_scheduled(trip))
+    with c:  # immich is on: someone turned it on during the trip
+        plan = planning.view(SimpleNamespace(app=c.app), ["k3s"], False, datetime(2026, 12, 23, 12, tzinfo=UTC))
+        assert plan["week"][0]["next"] is None
+
+
 def test_schedules_page_without_rule():
     c, _ = _client(_settings())
     with c:
