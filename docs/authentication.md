@@ -93,7 +93,7 @@ opened with the old one. A change of role applies to the open sessions too.
 
 Scripts and home dashboards (Homepage, Dashy, Glance, Homarr) call the API with an API
 key rather than a password. Each key has a name, a role (`readonly`, `admin` or a role of `auth.roles`,
-which gives its permissions and clusters) and an optional expiration. The keys are declared in the values
+which gives its permissions and clusters) and an optional expiration ([example for Homepage](api.md#home-dashboard)). The keys are declared in the values
 of the chart, as code; each key itself is in a Secret (an ExternalSecret works), never in the values:
 
 ```yaml

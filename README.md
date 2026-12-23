@@ -37,7 +37,7 @@ instead of fighting its self-heal, and it never deletes anything.
 | 📱 **Everywhere, in your language** | Phones, tablets and computers, light and dark, in English and in French. |
 | 🌐 **Several clusters** | Its own cluster and any cluster registered with a Secret, with their own Argo CD or a central one. |
 | 👤 **Who did what** | Login, SSO, API keys, roles limited to some clusters; every action in the history, as an Event and in the logs. |
-| 📈 **Metrics** | `kube_power_*` on a port of their own, for Prometheus. |
+| 📈 **Metrics and API** | `kube_power_*` on a port of their own, for Prometheus; the same data in JSON, with a summary for a home dashboard. |
 | ℹ **About** | The version on every page, and an About page with the links, the license and what the instance runs. |
 
 <p align="center">
