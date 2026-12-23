@@ -68,7 +68,7 @@ A rule goes through the same steps and the same checks as a click ([how apps are
   in error or interrupted after what someone did is left to them.
 - Protected apps, and apps without a switch, are never touched, even by `apps: ["*"]`.
 - **Refused for now** (a job runs, another action runs, the cluster does not answer): tried again for 30 minutes, then given up. The
-  history then says "skipped", with the reason. An action that starts and fails is not tried again: the app is in error.
+  history then says "skipped", with the reason, and a [notification](notifications.md) tells you. An action that starts and fails is not tried again: the app is in error.
 - **kube-power was restarting at that time**: the times of the last 10 minutes are caught up, except for an app with an action in the
   history since then. This also holds for a rule added less than 10 minutes after its time. Older times are lost. The catch-up needs
   the history, so there is none when kube-power runs outside a cluster it manages (`clusters.inCluster: false`).

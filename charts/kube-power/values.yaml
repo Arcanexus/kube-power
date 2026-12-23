@@ -90,6 +90,29 @@ clusters: []
 #      key: authorization
 #  - existingSecret: staging-cluster    # name/server/config or kubeconfig keys
 
+# Messages when a stop or a start fails, and when a schedule rule gives up (see docs/notifications.md)
+notifications:
+  language: en                  # or fr
+  targets: []
+  #  - name: phone
+  #    type: ntfy
+  #    url: https://ntfy.sh       # the server
+  #    topic: a-name-nobody-can-guess
+  #    existingSecret: kube-power-ntfy       # optional, for a topic with access control
+  #    tokenKey: token
+  #  - name: chat
+  #    type: discord
+  #    existingSecret: kube-power-discord    # the whole URL of the webhook is a secret
+  #    urlKey: url
+  #  - name: family
+  #    type: telegram
+  #    chatId: "-1001234567890"
+  #    existingSecret: kube-power-telegram
+  #    tokenKey: token                       # of the bot
+  #  - name: automation
+  #    type: webhook                         # POST of the problems in JSON
+  #    url: https://n8n.example.com/webhook/kube-power   # or urlKey, and tokenKey for a Bearer token
+
 auth:
   enabled: true
   # Built-in `admin` account (admin role): its password is the key admin.password of the auth Secret.

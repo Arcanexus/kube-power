@@ -17,6 +17,13 @@ All notable changes to this project are documented here. The format follows
   `until` and the next `runs`, ends included.
 - Schedule rules for one date: `at: "2026-12-24 20:00"`, with or without `until`. They come before the rules that repeat, and once over they
   never run again and move to a **Done** list ([schedules](docs/schedules.md#dates)).
+- **Notifications**: a message on ntfy, Discord, Telegram or a webhook when a stop or a start fails, or when a schedule rule gives up on an app or a
+  cluster. `notifications.targets` in the values, the secrets in existing Secrets ([notifications](docs/notifications.md)). New metric
+  `kube_power_notifications_total`.
+
+### Security
+
+- The logs no longer have the URL of the requests kube-power sends (Prometheus, OIDC provider): with the notifications, some are secrets.
 
 ## [1.0.2] - 2026-12-23
 

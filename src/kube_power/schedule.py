@@ -23,6 +23,7 @@ from kube_power.actions import Actions
 from kube_power.config import ScheduleRule, Settings, local_time
 from kube_power.history import Entry, History
 from kube_power.model import App, AppState
+from kube_power.notify import Problem
 from kube_power.state import StateCache
 
 log = logging.getLogger(__name__)
@@ -298,9 +299,11 @@ class Scheduler:
                         names = ", ".join(e.rule.name for e in events)
                         log.info("schedule %s: %s/%s left as it is, held by %s", names, cluster, app.name, held)
         for job in [j for j in self.jobs if now >= j.at + RETRY_FOR]:
-            for rule in (e.rule for e in job.events):
+            for rule, action in ((e.rule, e.action) for e in job.events):
                 if missed := [c for c in sorted(job.clusters) if not rule.clusters or _any(rule.clusters, c)]:
                     log.warning("schedule %s: given up on %s, which did not answer", rule.name, ", ".join(missed))
+                    for cluster in missed:
+                        self.actions.notify(Problem("unreachable", stamp(now), cluster, "", action, USER + rule.name))
             job.clusters.clear()
         self.jobs = [j for j in self.jobs if j.clusters]
 
@@ -346,9 +349,11 @@ class Scheduler:
     async def _give_up(self, key: tuple[str, str], want: Wanted) -> None:
         cluster, name = key
         log.warning("schedule %s: %s %s/%s given up: %s", want.rule.name, want.action, cluster, name, want.reason)
+        at, user = stamp(self.now()), USER + want.rule.name
+        self.actions.notify(Problem("skipped", at, cluster, name, want.action, user, want.reason))
         if self.history is None:
             return
-        entry = Entry(stamp(self.now()), cluster, name, want.action, USER + want.rule.name, SKIPPED, 0.0, want.reason)
+        entry = Entry(at, cluster, name, want.action, user, SKIPPED, 0.0, want.reason)
         try:
             await asyncio.to_thread(self.history.add, entry)
         except Exception:  # noqa: BLE001

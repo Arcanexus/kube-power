@@ -154,6 +154,47 @@ def test_chart_config_roundtrip(tmp_path):
     assert resources == {"requests": {"cpu": "50m", "memory": "96Mi"}, "limits": {"memory": "256Mi"}}
 
 
+TARGETS = [
+    {"name": "phone", "type": "ntfy", "url": "https://ntfy.sh", "topic": "kp", "existingSecret": "ntfy", "tokenKey": "t"},
+    {"name": "chat", "type": "discord", "existingSecret": "discord"},
+    {"name": "family", "type": "telegram", "chatId": -1001234567890, "existingSecret": "telegram"},
+    {"name": "auto", "type": "webhook", "url": "https://n8n.example.com/hook"},
+]
+
+
+@needs_helm
+def test_chart_notifications(tmp_path):
+    docs = render(tmp_path, {**FULL, "notifications": {"language": "fr", "targets": TARGETS}})
+    path = tmp_path / "config.yaml"
+    path.write_text(docs[("ConfigMap", "kp-kube-power")]["data"]["config.yaml"])
+    settings = load_settings(str(path)).notifications
+    phone, chat, family, auto = settings.targets
+    assert settings.language == "fr" and phone.token_file == "/etc/kube-power/notifications/0/t" and phone.topic == "kp"
+    assert chat.url_file == "/etc/kube-power/notifications/1/url" and family.token_file.endswith("/2/token")
+    assert family.chat_id == "-1001234567890" and (auto.url, auto.url_file) == ("https://n8n.example.com/hook", "")
+    spec = pod_spec(docs)
+    volumes = {v["name"]: v["secret"] for v in spec["volumes"] if v["name"].startswith("notification-")}
+    assert volumes == {
+        f"notification-{i}": {"secretName": n, "optional": True} for i, n in enumerate(("ntfy", "discord", "telegram"))
+    }
+    mounts = [m["mountPath"] for m in spec["containers"][0]["volumeMounts"] if m["name"].startswith("notification-")]
+    assert mounts == [f"/etc/kube-power/notifications/{i}" for i in range(3)]
+
+
+@needs_helm
+@pytest.mark.parametrize(
+    "target",
+    [
+        {"name": "chat", "type": "discord", "url": "https://discord.com/api/webhooks/1/x", "existingSecret": "d"},
+        {"name": "chat", "type": "discord"},
+        {"name": "phone", "type": "ntfy", "url": "https://ntfy.sh", "topic": "kp", "token": "x"},
+    ],
+)
+def test_chart_refuses_a_secret_in_the_values(tmp_path, target):
+    with pytest.raises(subprocess.CalledProcessError):
+        render(tmp_path, {"notifications": {"targets": [target]}})
+
+
 def test_one_version_everywhere():
     chart = yaml.safe_load((CHART / "Chart.yaml").read_text())
     pyproject = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M)[1]

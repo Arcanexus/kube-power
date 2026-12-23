@@ -12,6 +12,7 @@ account or an API key as the password). The default, `metricsPublic: true`, leav
 |---|---|---|---|
 | `kube_power_app_state` | gauge | `cluster`, `app` | 0 off, 1 on, 2 stopping, starting or interrupted, 3 error |
 | `kube_power_actions_total` | counter | `cluster`, `app`, `action`, `result` | stops and starts that ended; `action` is `stop` or `start`, `result` the final state (`off`, `on`, `error`) |
+| `kube_power_notifications_total` | counter | `target`, `result` | [messages](notifications.md) that left or not; `result` is `sent` or `failed` |
 | `kube_power_freed_memory_bytes` | gauge | `cluster` | memory requests of the apps that are off |
 | `kube_power_freed_cpu_cores` | gauge | `cluster` | CPU requests of the apps that are off |
 | `kube_power_cluster_reachable` | gauge | `cluster` | 1 when the cluster answers, 0 otherwise |

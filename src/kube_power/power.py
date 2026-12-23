@@ -51,6 +51,7 @@ class PowerExecutor:
         history: History | None = None,
     ):
         self.ops, self.clock, self.sleep, self.now, self.history = ops, clock, sleep, now, history
+        self.reason = ""  # why the last action failed
 
     async def run(self, app: App, steps: list[Step], user: str, timeout: int, freed: tuple | None = None) -> AppState:
         """Run the steps; the final state is written on the Application and returned. A failure or a timeout
@@ -81,6 +82,7 @@ class PowerExecutor:
         except Exception as exc:  # noqa: BLE001 - every failure ends in the error state, shown to the user
             message = str(exc) or exc.__class__.__name__
             log.warning("%s %s/%s failed: %s", "stop" if stopping else "start", app.cluster, app.name, message)
+            self.reason = message
             self._set_error(app, message)
             return AppState.ERROR
         if stopping:

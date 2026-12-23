@@ -46,6 +46,9 @@ def setup(level: str = "INFO") -> None:
     stderr.setFormatter(formatter)
     root.addHandler(stdout)
     root.addHandler(stderr)
+    # they write the URL of each request, and the one of a Discord webhook or a Telegram bot is a secret
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def get(name: str) -> logging.Logger:
