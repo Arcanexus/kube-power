@@ -158,15 +158,24 @@ class Timeline:
         return sorted(found, key=lambda e: e.at)
 
     # --- decisions --------------------------------------------------------------------------------
+    def _covering(self, app: App) -> list[ScheduleRule]:
+        return self._memo(("covering", app.cluster, app.name, app.category), lambda: [r for r in self.rules if covers(r, app)])
+
     def holding(self, app: App, at: datetime) -> ScheduleRule | None:
         """The period that decides of the app at that time: one of a date first, then off wins over on."""
-        periods = [r for r in self.rules if covers(r, app) and self.active(r, at)]
+        periods = [r for r in self._covering(app) if self.active(r, at)]
         periods = [r for r in periods if r.at] or periods
         return next(iter([r for r in periods if r.action == "stop"] or periods), None)
 
     def decide(self, app: App, events: list[Event]) -> tuple[ScheduleRule, str] | None:
         """What to do of an app at the time of these events (all at the same one), and for which rule. None: a period
         says otherwise."""
+        # the answer only depends on the rules of the app: many apps often have the same
+        names = tuple(r.name for r in self._covering(app))
+        key = ("decide", names, tuple((e.rule.name, e.ending, e.at) for e in events))
+        return self._memo(key, lambda: self._decide(app, events))
+
+    def _decide(self, app: App, events: list[Event]) -> tuple[ScheduleRule, str] | None:
         held = self.holding(app, events[-1].at)
         last = events[-1]
         action = held.action if held else self._after_end(app, last, []) if last.ending else last.action
@@ -182,7 +191,7 @@ class Timeline:
         of the period."""
         seen = [*seen, end.rule]
         # a period of a date is over, or it would hold the app: it says nothing more
-        others = [r for r in self.rules if covers(r, app) and r not in seen and not (r.at and r.until)]
+        others = [r for r in self._covering(app) if r not in seen and not (r.at and r.until)]
         repeated = [r for r in others if not r.at]
         both = any(r.until for r in repeated) or len({r.action for r in repeated}) == 2
         start = self._period_start(end)
