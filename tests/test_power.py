@@ -375,3 +375,29 @@ async def test_history_failure_does_not_fail_the_action(ops, clock):
     app = _app(ops)
     with mock.patch.object(ops, "create_event", side_effect=RuntimeError("events forbidden")):
         assert await executor.run(app, stop_plan(app, None), "alex", 300) == AppState.OFF
+
+
+async def test_a_failed_start_leaves_no_autosync_mark(ops, clock):
+    """Auto-sync is back on: the mark would turn it on again after someone paused it."""
+    _setup(ops)
+    await _stop(ops, clock)
+    ops.healthy = False
+    assert await _start(ops, clock) == AppState.ERROR
+    application = ops.applications["immich"]
+    assert ann.AUTOSYNC not in application["metadata"]["annotations"]
+    application["spec"]["syncPolicy"]["automated"]["enabled"] = False  # someone, to look at the app
+    ops.healthy = True
+    assert await _start(ops, clock) == AppState.ON
+    assert application["spec"]["syncPolicy"]["automated"]["enabled"] is False
+
+
+async def test_stop_fails_at_once_when_argo_cd_does_not_keep_the_pause(ops, clock):
+    """Argo CD before 3.1: the field is unknown and dropped, Argo CD would start the app again."""
+    _setup(ops)
+    ops.drops_pause = True
+    start = clock.now
+    assert await _stop(ops, clock) == AppState.ERROR
+    assert clock.now == start
+    annotations = ops.applications["immich"]["metadata"]["annotations"]
+    assert "Argo CD 3.1" in annotations[ann.ERROR] and ann.AUTOSYNC not in annotations
+    assert not [c for c in ops.calls if c[0] == "patch_workload"]  # nothing was turned off

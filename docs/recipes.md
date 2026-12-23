@@ -25,7 +25,8 @@ example `ansible-awx-job-id` while an automation job runs. The pods are read liv
    `synced` (`"true"` if Argo CD showed it Synced at that moment, else `"false"`; a retry keeps the first value).
 3. Auto-sync is paused: `spec.syncPolicy.automated.enabled: false` (Argo CD 3.1 and later), keeping the
    rest of the sync policy; `power.arcanexus.com/autosync: "true"` records that kube-power paused it. An
-   Application synced by hand, or whose auto-sync someone else paused, is left as it is.
+   Application synced by hand, or whose auto-sync someone else paused, is left as it is. If Argo CD does not keep the
+   pause (before 3.1), the stop ends there in error and nothing is turned off.
 4. Each workload gets `power.arcanexus.com/replicas` (or `/suspend` for a CronJob) with its live value,
    only if it has none yet, then is set to 0 (or suspended). The live value is saved because a chart that
    does not set `replicas` gives Argo CD nothing to restore.
@@ -85,7 +86,7 @@ spec:
 | --- | --- | --- |
 | state of the apps (on, stopping, off, starting, error, interrupted) | the Applications, watched | at once, pushed to the browsers |
 | workloads (replicas, suspend) | Deployments, StatefulSets, CronJobs, watched | at once |
-| pods and jobs, requests and limits | the pods | every 30 seconds |
+| pods and jobs, requests and limits | the pods | every 30 seconds, and when an action ends |
 | current CPU | metrics-server (optional) | every 15 seconds |
 | current memory | the RSS memory from Prometheus (`clusters.prometheus.url`): `container_memory_rss`; metrics-server for a cluster without a Prometheus | every 15 seconds |
 | 7-day peak CPU and memory | Prometheus (optional, `clusters.prometheus.url`): `container_cpu_usage_seconds_total` and `container_memory_rss` | every 5 minutes |

@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-23
+
+Fixes only. Nothing to change in the values, unless the ingress controller reaches kube-power from public addresses (see
+`config.trustedProxies` below).
+
+### Added
+
+- `config.trustedProxies`: the addresses whose `X-Forwarded-Proto` and `X-Forwarded-For` are believed, the private networks
+  by default ([configuration](docs/configuration.md#trusted-proxies)).
+
+### Fixed
+
+- `blockIfPods` and `operatorSelector` read `a!=b` as `a=b`: a stop could be allowed or refused wrongly. They now follow the
+  label selectors of Kubernetes (`!=`, `in`, `notin`, `!key` too), and one that is not valid stops kube-power at startup.
+- The pods of an app are counted again as soon as its stop or start ends, not up to 30 seconds later.
+- When Argo CD does not keep the pause of auto-sync (before 3.1), the stop fails at once with the reason and turns nothing off;
+  Argo CD used to start the app again.
+- After a start that failed, kube-power no longer turns on an auto-sync that someone paused since.
+
+### Security
+
+- The forwarded headers were believed from any client, which could write any address in the login log.
+
 ## [1.0.0] - 2026-12-23
 
 First stable version. kube-power turns Argo CD applications off and on, by hand or on a schedule, to free CPU and memory,

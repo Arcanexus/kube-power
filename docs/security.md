@@ -19,6 +19,7 @@ kube-power can make apps unavailable: who may use it, and what it can touch, mat
   events ([roles](rbac.md)).
 - Requests that change something are refused when they come from another site (`Sec-Fetch-Site`, else
   `Origin`); sessions are signed cookies, `HttpOnly`, `SameSite=Lax`, `Secure` behind HTTPS.
+- `X-Forwarded-Proto` and `X-Forwarded-For` are followed from the [trusted proxies](configuration.md#trusted-proxies) only.
 - Every action is in the history with the user, as an Event on the Application and in the logs.
 
 ## The pod

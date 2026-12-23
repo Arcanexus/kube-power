@@ -64,3 +64,31 @@ def test_main_loads_settings(monkeypatch):
     monkeypatch.setattr(main, "load_settings", Settings)
     main.main()
     assert isinstance(called[0], Settings)
+
+
+def _seen_through(trusted, peer, headers):
+    """The scheme and the client address the app sees, behind what `serve` gives uvicorn."""
+    seen = {}
+
+    async def app(scope, receive, send):
+        seen.update(scheme=scope["scheme"], client=scope["client"][0])
+
+    settings = Settings() if trusted is None else Settings(trusted_proxies=trusted)
+    config = main.web_config(app, settings)
+    config.load()
+    raw = [(k.encode(), v.encode()) for k, v in headers.items()]
+    scope = {"type": "http", "scheme": "http", "client": (peer, 1234), "headers": raw, "method": "GET", "path": "/"}
+    asyncio.run(config.loaded_app(scope, None, None))
+    return seen["scheme"], seen["client"]
+
+
+FORWARDED = {"x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.9"}
+
+
+def test_forwarded_headers_of_a_trusted_proxy_only():
+    assert _seen_through(None, "10.42.0.7", FORWARDED) == ("https", "203.0.113.9")
+    assert _seen_through(None, "198.51.100.4", FORWARDED) == ("http", "198.51.100.4")
+    assert _seen_through(["10.42.0.0/24"], "10.42.0.7", FORWARDED) == ("https", "203.0.113.9")
+    assert _seen_through(["10.42.0.0/24"], "10.42.1.7", FORWARDED) == ("http", "10.42.1.7")
+    assert _seen_through([], "10.42.0.7", FORWARDED) == ("http", "10.42.0.7")
+    assert _seen_through(["*"], "198.51.100.4", FORWARDED) == ("https", "203.0.113.9")

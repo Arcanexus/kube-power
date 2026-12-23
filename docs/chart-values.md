@@ -18,6 +18,7 @@ same thing.
 | `config.operators` | `{}` | Operator recipes by Application name, see [recipes](recipes.md) |
 | `config.timeouts.stop` / `.start` | `5m` / `10m` | Until the last pod is gone / until Healthy (and Synced, if it was at stop) |
 | `config.historySize` | `100` | Actions kept in the `kube-power-history` ConfigMap |
+| `config.trustedProxies` | private networks | Addresses whose `X-Forwarded-*` headers are believed, see [configuration](configuration.md#trusted-proxies) |
 | `config.schedules.timezone` | `Europe/Paris` | Time zone of the schedule rules |
 | `config.schedules.rules` | `[]` | Stops and starts at given times, see [schedules](schedules.md) |
 | `config.clusters.argocd.namespace` / `.url` | `argocd` / `""` | Where the Applications live, and the Argo CD UI each app links to |

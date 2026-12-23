@@ -18,6 +18,8 @@ timeouts:
   stop: 5m                     # until the last pod of the app is gone, then the app is in error
   start: 10m                   # until Healthy (and Synced if it was at stop), then the app is in error
 historySize: 100               # actions kept in the kube-power-history ConfigMap
+trustedProxies: [127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, "::1/128", "fc00::/7"]
+                               # whose X-Forwarded-* headers are believed, see below
 schedules:                     # stops and starts at given times, see the Schedules page
   timezone: Europe/Paris
   rules: []                    # name, action (stop, start), cron, timezone, apps, categories, clusters, force, paused
@@ -90,6 +92,23 @@ operators:
     operatorSelector: control-plane=controller-manager   # label selector of the operator workload
     blockIfPods: ansible-awx-job-id   # stop refused while a pod carries this label (a running job)
 ```
+
+`operatorSelector` and `blockIfPods` are Kubernetes label selectors: `key`, `!key`, `key=value`, `key!=value`,
+`key in (a, b)`, `key notin (a, b)`, joined by commas (all must match). As in Kubernetes, `key!=value` also matches a pod
+without that label: write `key,key!=value` to leave those out. A selector that is not valid stops kube-power at startup.
+
+## Trusted proxies
+
+Behind an ingress, `X-Forwarded-Proto` tells kube-power that the browser uses https (the session cookie is then `Secure`)
+and `X-Forwarded-For` gives the address written in the login log. They are followed only when the request comes from an address
+of `trustedProxies`, by default the private networks, where the ingress controller of most clusters is. Any pod is there too:
+to be stricter, give the addresses of your ingress controller only.
+
+```yaml
+trustedProxies: [10.42.0.0/16]   # addresses or networks; [] believes no one, ["*"] everyone
+```
+
+A load balancer that reaches the pod from public addresses must be added to the list, else the cookie is not `Secure`.
 
 ## Schedules
 

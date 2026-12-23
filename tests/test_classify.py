@@ -189,3 +189,10 @@ def test_blocked_by_key_value_selector():
 def test_blocked_while_changing():
     app = _app([], state=AppState.STOPPING)
     assert blockers(app, [], None) == ["an action is already running"]
+
+
+def test_blocked_by_a_different_from_selector():
+    recipe = OperatorRecipe(namespaces=["awx"], block_if_pods="job,phase!=done")
+    app = _app([], kind=AppKind.OPERATOR, name="awx")
+    assert blockers(app, [_pod("awx", {"job": "1", "phase": "work"})], recipe) == ["1 job running"]
+    assert blockers(app, [_pod("awx", {"job": "1", "phase": "done"})], recipe) == []

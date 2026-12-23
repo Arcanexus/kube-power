@@ -12,6 +12,9 @@ The card says why (`power.arcanexus.com/error` on the Application). The usual ca
   The workloads are at 0 and auto-sync is still paused; stop again once the pod is gone.
 - **Start timed out** (`timeouts.start`, 10 min): the Application never became Healthy (or Synced, when it was Synced at stop). The
   replicas were restored and auto-sync is on again; look at the app in Argo CD.
+- **The pause of auto-sync was not kept**: Argo CD is older than 3.1 and drops `spec.syncPolicy.automated.enabled: false`
+  (upgrade it), or an app of apps put it back at once ([app of apps](recipes.md#app-of-apps)). Nothing was turned off:
+  **Turn back on** clears the error.
 
 Stop or start again: every step can be replayed, the saved replicas are never overwritten.
 
@@ -22,7 +25,6 @@ from where it was.
 
 ## Argo CD started the app again by itself
 
-- Argo CD is older than 3.1 and ignores `spec.syncPolicy.automated.enabled: false`: upgrade Argo CD.
 - An app of apps re-applied the child: add the [app of apps](recipes.md#app-of-apps) `ignoreDifferences`
   with `RespectIgnoreDifferences=true` to the parent.
 - Someone synced the app by hand in Argo CD: a manual sync puts the manifests back; a workload without
