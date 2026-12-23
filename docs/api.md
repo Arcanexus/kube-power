@@ -10,6 +10,7 @@ dates in UTC (`2026-12-21T10:00:00Z`).
 | --- | --- |
 | `GET /api/apps?cluster=…` | The apps of the clusters you see (`cluster` optional), see [below](#apps) |
 | `GET /api/clusters` | Each cluster you see: `name`, `reachable`, `error`, allocatable and requested CPU and memory of its nodes (`cpuAlloc`, `memAlloc`, `cpuReq`, `memReq`), and what its apps that are off free (`freedCpu`, `freedMem`) |
+| `GET /api/summary` | The counts of the clusters you see, for a [home dashboard](#home-dashboard) |
 | `GET /api/clusters/{cluster}/nodes` | Its nodes: `name`, `pool`, `cpuAlloc`, `memAlloc`, `cpuReq`, `memReq`, the memory requests per app (`blocks`); what is really used, `null` when not measured: `cpuUsed`, `memUsed`, and per app `usedBlocks`; the whole memory `memCapacity`; `loaded` (more than 80 % of the CPU or memory used, or requested when not measured); `schedulable` (`false`: cordoned, or a taint keeps new pods away) |
 | `GET /api/clusters/{cluster}/apps/{app}/plan` | What a click does (stop for an app that runs, start for an app that is off): `steps` (`action`, `target`, `value`), `freedCpu`, `freedMem` and the `blockers` that refuse it now |
 | `POST /api/clusters/{cluster}/apps/{app}/stop` | Turn the app off: `202 {"state": "stopping"}`; the progress comes through the events |
@@ -50,6 +51,39 @@ An app left `interrupted` by a restart of kube-power in the middle of an action 
 `kind` is `simple`, `operator`, `protected` or `unstoppable` (`reason` says why); `state` is `on`,
 `stopping`, `off`, `starting`, `error` or `interrupted`. `argocdUrl` is empty when the cluster has no
 `argocd.url`. Used and peak values are `null` when metrics-server or Prometheus do not answer.
+
+### Home dashboard
+
+`GET /api/summary` gives everything in one flat object, limited to the clusters the caller sees:
+
+```json
+{"apps": 42, "on": 35, "off": 5, "busy": 1, "interrupted": 0, "error": 1,
+ "freedMem": 6442450944, "freedCpu": 2.5, "clusters": 2, "clustersUnreachable": 0}
+```
+
+`busy` counts the apps that are stopping or starting; `freedMem` (bytes) and `freedCpu` (cores) are what the apps that are off reserve
+when they run. With [Homepage](https://gethomepage.dev/widgets/services/customapi/) and an [API key](authentication.md#api-keys)
+of the `readonly` role:
+
+```yaml
+- kube-power:
+    href: https://kube-power.example.com/
+    widget:
+      type: customapi
+      url: http://kube-power.kube-power.svc/api/summary
+      headers:
+        X-API-Key: "{{HOMEPAGE_VAR_KUBE_POWER_API_KEY}}"
+      mappings:
+        - field: off
+          label: Off
+          format: number
+        - field: error
+          label: In error
+          format: number
+        - field: freedMem
+          label: Freed
+          format: bytes
+```
 
 ### Live events
 

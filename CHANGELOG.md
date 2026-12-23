@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `GET /api/summary`: the apps that are on, off and in error, and what the ones that are off free, in one call for a home dashboard, with an
+  example for Homepage ([API](docs/api.md#home-dashboard)).
+
 ## [1.0.2] - 2026-12-23
 
 The Schedules page is easier to read, and **the default behavior of schedule rules changes**: read "Changed" before upgrading.

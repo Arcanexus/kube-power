@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 
@@ -132,6 +133,28 @@ async def clusters(request: Request) -> list[dict]:
             }
         )
     return result
+
+
+@router.get("/api/summary")
+async def summary(request: Request) -> dict:
+    """Counts of the clusters the user sees, flat for a home dashboard."""
+    cache = _cache(request)
+    names = [c for c in cache.clusters() if login.sees(c)]
+    found = cache.apps(names)
+    count = Counter(a.state for a in found)
+    off = [cache.resources(a.cluster, a.name) for a in found if a.state == AppState.OFF]
+    return {
+        "apps": len(found),
+        "on": count[AppState.ON],
+        "off": count[AppState.OFF],
+        "busy": count[AppState.STOPPING] + count[AppState.STARTING],
+        "interrupted": count[AppState.INTERRUPTED],
+        "error": count[AppState.ERROR],
+        "freedMem": sum(r.mem_request for r in off),
+        "freedCpu": sum(r.cpu_request for r in off),
+        "clusters": len(names),
+        "clustersUnreachable": sum(not cache.reachable(c)[0] for c in names),
+    }
 
 
 @router.get("/api/clusters/{cluster}/nodes")

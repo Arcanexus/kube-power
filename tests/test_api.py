@@ -9,6 +9,7 @@ from kube_power.clusters import Cluster
 from kube_power.config import ArgocdSettings, AuthSettings, LocalUser, OperatorRecipe, RoleSettings, Settings
 from kube_power.history import Entry
 from kube_power.model import AppState
+from kube_power.resources import requests_annotation
 from kube_power.state import EventHub, StateCache
 from kube_power.web import api
 from kube_power.web.app import create_app
@@ -452,3 +453,45 @@ def test_action_ends_when_the_pods_cannot_be_read():
                 break
             c.portal.call(asyncio.sleep, 0.01)
         assert ("k3s", "immich") not in cache.running
+
+
+def _annotated(state):
+    return {ann.STATE: state, ann.BY: "alex", ann.AT: "2026-12-21T10:00:00Z"}
+
+
+def test_summary():
+    sources = _sources()
+    freed = {ann.REQUESTS: requests_annotation(1.5, 2 * 1024**3)}
+    k3s = [
+        _app("immich", "immich", annotations=_annotated("off") | freed),
+        _app("argocd", "argocd", workload="argocd-server"),
+        _app("n8n", "n8n", annotations=_annotated("error")),
+        _app("komga", "komga", annotations=_annotated("stopping")),  # no action runs: interrupted
+    ]
+    sources["k3s"].objects["Application"] = k3s
+    c, cache = _client(_settings(), sources)
+    cache.stores["lab"].reachable = False
+    cache.running[("lab", "web")] = AppState.STARTING
+    cache.rebuild("lab")
+    with c:
+        summary = c.get("/api/summary").json()
+    assert summary == {
+        "apps": 5,
+        "on": 1,
+        "off": 1,
+        "busy": 1,
+        "interrupted": 1,
+        "error": 1,
+        "freedMem": 2 * 1024**3,
+        "freedCpu": 1.5,
+        "clusters": 2,
+        "clustersUnreachable": 1,
+    }
+
+
+def test_summary_only_counts_visible_clusters(secret_dir, monkeypatch):
+    c, _ = _client(_bob(secret_dir, monkeypatch, permissions=()))
+    with c:
+        assert c.get("/api/summary").status_code == 401
+        summary = c.get("/api/summary", auth=BOB).json()
+    assert (summary["apps"], summary["on"], summary["clusters"]) == (1, 1, 1)
