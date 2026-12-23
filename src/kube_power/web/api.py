@@ -8,6 +8,7 @@ background in this process (actions.py), its progress comes back through the wat
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import logging
 from collections import Counter
@@ -23,7 +24,7 @@ from kube_power.actions import BUSY
 from kube_power.classify import Step
 from kube_power.config import ScheduleRule
 from kube_power.model import App, AppState
-from kube_power.schedule import USER, acts_on, stamp, upcoming
+from kube_power.schedule import USER, Timeline, acts_on, stamp
 from kube_power.state import EventHub, StateCache
 from kube_power.web import login
 
@@ -216,33 +217,47 @@ def visible_rules(request: Request) -> list[tuple[ScheduleRule, list[App]]]:
     return found
 
 
-def planned(request: Request, app: App) -> list[tuple[str, ScheduleRule]]:
-    """The next time of each rule that acts on an app, the soonest first. Not the starts with force: false that will
-    leave it off, because someone turned it off by hand."""
-    schedules, now = request.app.state.settings.schedules, datetime.now(UTC)
-    rules = [r for r in schedules.rules if not r.paused and acts_on(r, app)]
-    if app.state != AppState.ON and not app.by.startswith(USER):
-        rules = [r for r in rules if r.action == "stop" or r.force]
-    found = [(stamp(at), r) for r in rules for at in upcoming(r, schedules.timezone, now, 1)]
+def timeline(request: Request) -> Timeline:
+    schedules = request.app.state.settings.schedules
+    return Timeline(schedules.rules, schedules.timezone)
+
+
+def planned(request: Request, app: App) -> list[tuple[str, ScheduleRule, str]]:
+    """The next time of each rule that acts on an app, and the end of its period: when, the rule, what it does. The
+    soonest first. Not what a period leaves out, nor what a rule with force: false leaves to someone."""
+    times, now, found = timeline(request), datetime.now(UTC), []
+    theirs = app.state != AppState.ON and not app.by.startswith(USER)
+    for rule in times.rules:
+        if not acts_on(rule, app) or (theirs and not rule.force and (rule.action == "start" or rule.until)):
+            continue
+        for event in itertools.islice(times.events(rule, now), 2 if rule.until else 1):
+            if decision := times.decide(app, [event]):
+                found.append((stamp(event.at), rule, decision[1]))
     return sorted(found, key=lambda f: f[0])
 
 
 @router.get("/api/schedules")
 async def schedules(request: Request) -> list[dict]:
-    default, now = request.app.state.settings.schedules.timezone, datetime.now(UTC)
-    return [
-        {
-            "name": rule.name,
-            "action": rule.action,
-            "cron": rule.cron,
-            "timezone": rule.timezone or default,
-            "force": rule.force,
-            "paused": rule.paused,
-            "apps": [{"cluster": a.cluster, "name": a.name} for a in apps],
-            "next": [] if rule.paused else [stamp(at) for at in upcoming(rule, default, now, 3)],
-        }
-        for rule, apps in visible_rules(request)
-    ]
+    default, now, times = request.app.state.settings.schedules.timezone, datetime.now(UTC), timeline(request)
+    found = []
+    for rule, apps in visible_rules(request):
+        # as many starts as asked are within twice as many times: a period ends once for each start at most
+        events = [] if rule.paused else list(itertools.islice(times.events(rule, now), 7))
+        found.append(
+            {
+                "name": rule.name,
+                "action": rule.action,
+                "cron": rule.cron,
+                "until": rule.until,
+                "timezone": rule.timezone or default,
+                "force": rule.force,
+                "paused": rule.paused,
+                "apps": [{"cluster": a.cluster, "name": a.name} for a in apps],
+                "next": [stamp(e.at) for e in events if not e.ending][:3],
+                "runs": [{"at": stamp(e.at), "action": e.action} for e in events[:3]],
+            }
+        )
+    return found
 
 
 @router.get("/api/history")

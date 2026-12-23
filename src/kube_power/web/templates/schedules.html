@@ -53,8 +53,8 @@
     <h2 id="agenda-title">{{ icon("schedule") }} {{ t("schedules.detail") }}</h2>
     <div data-agenda data-max="{{ plan.shown_runs }}">
     {% for x in plan.runs %}
-    <div class="run" data-plan-item data-kinds="{{ x.rule.kind }}" data-text="{{ x.rule.search }}" data-at="{{ x.at }}"{% if loop.index > plan.shown_runs %} hidden{% endif %}>
-      <strong>{{ moment(x.at, "hour") }}</strong>{{ action(x.rule.action) }}<div>{{ chips(x.rule.apps) }}</div><small data-rel="{{ x.at }}"></small>
+    <div class="run" data-plan-item data-kinds="{{ x.action }}" data-text="{{ x.rule.search }}" data-at="{{ x.at }}"{% if loop.index > plan.shown_runs %} hidden{% endif %}>
+      <strong>{{ moment(x.at, "hour") }}</strong>{{ action(x.action) }}<div>{% if x.apps %}{{ chips(x.apps) }}{% endif %}{% if x.left %}<div class="left-out">{{ chips(x.left) }}<small>{{ icon("pause") }} {{ t("schedules.held", rule=x.held_by) }}</small></div>{% endif %}{% if x.ending %}<small class="hint">{{ t("schedules.end", rule=x.rule.name) }}</small>{% endif %}</div><small data-rel="{{ x.at }}"></small>
     </div>
     {% else %}<p class="empty">{{ t("schedules.no_change") }}</p>{% endfor %}
     </div>
@@ -64,10 +64,10 @@
     <h2 id="rules-title">{{ icon("list") }} {{ t("schedules.rules") }}</h2>
     <div class="rule rule-head" aria-hidden="true"><span>{{ t("history.action") }}</span><span>{{ t("schedules.when") }}</span><span>{{ t("schedules.next") }}</span><span>{{ t("about.apps") }}</span><span>{{ t("schedules.options") }}</span></div>
     {% for r in plan.rules %}
-    <article class="rule" data-plan-item data-rule="{{ r.name }}" data-kinds="{{ r.kind }}" data-text="{{ r.search }}">
+    <article class="rule" data-plan-item data-rule="{{ r.name }}" data-kinds="{{ r.kinds }}" data-text="{{ r.search }}">
       <div>{{ action(r.action) }}</div>
-      <div class="rule-when"><h3>{{ r.text or r.cron }}</h3><small>{{ r.name }} · {% if r.text %}<code>{{ r.cron }}</code> · {% endif %}{{ r.timezone }}</small></div>
-      <div class="rule-next">{% if r.times %}{{ moment(r.times[0], "day") }} <small data-rel="{{ r.times[0] }}"></small>{% else %}<span class="hint">{{ t("schedules.none_paused") }}</span>{% endif %}</div>
+      <div class="rule-when"><h3>{{ r.text or r.cron }}{% if r.until %}, {{ r.until_text or t("schedules.until") ~ " " ~ r.until }}{% endif %}</h3><small>{{ r.name }} · {% if r.text %}<code>{{ r.cron }}</code> · {% endif %}{% if r.until_text %}<code>{{ r.until }}</code> · {% endif %}{{ r.timezone }}</small></div>
+      <div class="rule-next">{% if r.next %}{{ moment(r.next, "day") }} <small data-rel="{{ r.next }}"></small>{% if r.next_action != r.action %} <small>{{ t("action.%s" % r.next_action) }}</small>{% endif %}{% else %}<span class="hint">{{ t("schedules.none_paused") }}</span>{% endif %}</div>
       <div>{% if r.apps %}{{ chips(r.apps) }}{% else %}<span class="hint">{{ t("schedules.no_app") }}</span>{% endif %}</div>
       <div class="rule-options">{% if r.paused %}<span class="badge badge-readonly">{{ icon("pause") }} {{ t("schedules.paused") | capitalize }}</span>{% endif %}{% if not r.force %}<span class="badge badge-warn" title="{{ t("schedules.not_forced_hint") }}">{{ icon("shield") }} {{ t("schedules.not_forced") }}</span>{% endif %}</div>
     </article>

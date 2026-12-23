@@ -21,7 +21,7 @@
   </table>
   {% if planned %}
   <h3>{{ t("schedules.detail") }}</h3>
-  <ul class="history-list">{% for at, rule in planned %}<li><time datetime="{{ at }}">{{ at | when }}</time> {{ t("schedules.entry", action=t("action.%s" % rule.action), rule=rule.name) }}</li>{% endfor %}</ul>
+  <ul class="history-list">{% for at, rule, action in planned %}<li><time datetime="{{ at }}">{{ at | when }}</time> {{ t("schedules.entry", action=t("action.%s" % action), rule=rule.name) }}</li>{% endfor %}</ul>
   {% endif %}
   {% set targets = steps | selectattr("target") | list %}
   {% if targets %}

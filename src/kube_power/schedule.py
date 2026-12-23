@@ -8,8 +8,10 @@ restart. One loop per process, and the chart never runs two of them (one replica
 from __future__ import annotations
 
 import asyncio
+import heapq
+import itertools
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from fnmatch import fnmatchcase
@@ -28,6 +30,8 @@ USER = "schedule:"  # followed by the name of the rule, where the name of a pers
 INTERVAL = 15.0  # seconds between two looks at the clock
 RETRY_FOR = timedelta(minutes=30)  # a refused action is tried again this long after its time
 CATCH_UP = timedelta(minutes=10)  # times missed by a restart that still run
+MINUTE = timedelta(minutes=1)
+MEMORY = 10_000  # past times kept, which cost more to find than the next ones
 SKIPPED = "skipped"  # result, in the history, of an action given up
 
 
@@ -47,46 +51,140 @@ def covers(rule: ScheduleRule, app: App) -> bool:
 
 def acts_on(rule: ScheduleRule, app: App) -> bool:
     """The rule covers the app and may turn it off or on: not a protected one."""
-    return covers(rule, app) and (app.switchable or (rule.action == "start" and app.state != AppState.ON))
+    starts = rule.action == "start" or rule.until
+    return covers(rule, app) and (app.switchable or (bool(starts) and app.state != AppState.ON))
 
 
-def _times(rule: ScheduleRule, timezone: str, after: datetime):
-    """The times of a rule after a date, in UTC. Clock changes are cronsim's: each time runs once."""
-    for at in CronSim(rule.cron, after.astimezone(ZoneInfo(rule.timezone or timezone))):
-        # in the hour a clock change repeats, cronsim gives the time of the first pass again
-        if at.astimezone(UTC) > after:
-            yield at.astimezone(UTC)
+OPPOSITE = {"stop": "start", "start": "stop"}
 
 
-def upcoming(rule: ScheduleRule, timezone: str, now: datetime, count: int) -> list[datetime]:
-    return [at for at, _ in zip(_times(rule, timezone, now), range(count), strict=False)]
+@dataclass(frozen=True)
+class Event:
+    """A time of a rule: its start, or the end of its period (`until`), which asks for the opposite."""
+
+    at: datetime  # UTC
+    rule: ScheduleRule
+    ending: bool = False
+
+    @property
+    def action(self) -> str:
+        return OPPOSITE[self.rule.action] if self.ending else self.rule.action
 
 
-def due(rule: ScheduleRule, timezone: str, after: datetime, until: datetime) -> datetime | None:
-    """The latest time of the rule in (after, until]."""
-    found = None
-    for at in _times(rule, timezone, after):
-        if at > until:
-            break
-        found = at
-    return found
+class Timeline:
+    """The times of the rules, and what they want together for an app. Pure: the loop and the pages ask the same questions.
+
+    A rule with `until` is a period, which holds its apps in its state. The periods combine: the ones that keep an app
+    off add up. A rule without `until` is a moment."""
+
+    def __init__(self, rules: list[ScheduleRule], timezone: str):
+        self.rules, self.timezone = [r for r in rules if not r.paused], timezone
+        self._last: dict[tuple[str, bool, datetime], datetime | None] = {}
+
+    # --- times ------------------------------------------------------------------------------------
+    def _zone(self, rule: ScheduleRule) -> ZoneInfo:
+        return ZoneInfo(rule.timezone or self.timezone)
+
+    def _after(self, rule: ScheduleRule, ending: bool, after: datetime) -> Iterator[datetime]:
+        """The starts or the ends of a rule after a time, in UTC. Clock changes are cronsim's: each time runs once."""
+        for at in CronSim(rule.until if ending else rule.cron, after.astimezone(self._zone(rule))):
+            # in the hour a clock change repeats, cronsim gives the time of the first pass again
+            if at.astimezone(UTC) > after:
+                yield at.astimezone(UTC)
+
+    def _before(self, rule: ScheduleRule, ending: bool, at: datetime) -> datetime | None:
+        """The last start or end of a rule at that time or before."""
+        key = (rule.name, ending, at)
+        if key not in self._last:
+            if len(self._last) > MEMORY:
+                self._last.clear()
+            # one minute later, since cronsim leaves out the time it is given; in UTC, a clock change moves nothing
+            times = CronSim(rule.until if ending else rule.cron, (at + MINUTE).astimezone(self._zone(rule)), reverse=True)
+            self._last[key] = next((t.astimezone(UTC) for t in times if t.astimezone(UTC) <= at), None)
+        return self._last[key]
+
+    def active(self, rule: ScheduleRule, at: datetime) -> bool:
+        """The period of the rule runs at that time: from its start, included, to its end, excluded."""
+        if not rule.until:
+            return False
+        start, end = self._before(rule, False, at), self._before(rule, True, at)
+        return start is not None and (end is None or start >= end)
+
+    def events(self, rule: ScheduleRule, after: datetime) -> Iterator[Event]:
+        """The next times of a rule, in order. An `until` that ends nothing is not one."""
+        starts = (Event(at, rule) for at in self._after(rule, False, after))
+        if not rule.until:
+            yield from starts
+            return
+        ends = (Event(at, rule, True) for at in self._after(rule, True, after))
+        running = self.active(rule, after)
+        for event in heapq.merge(ends, starts, key=lambda e: e.at):  # at the same minute, the end first
+            if not event.ending or running:
+                yield event
+            running = not event.ending
+
+    def between(self, after: datetime, until: datetime, app: App | None = None) -> list[Event]:
+        """The times of the rules (that act on an app) in (after, until]: in order, then in the order of the list."""
+        rules = [r for r in self.rules if app is None or acts_on(r, app)]
+        found = [e for r in rules for e in itertools.takewhile(lambda e: e.at <= until, self.events(r, after))]
+        return sorted(found, key=lambda e: e.at)
+
+    # --- decisions --------------------------------------------------------------------------------
+    def holding(self, app: App, at: datetime) -> ScheduleRule | None:
+        """The period that decides of the app at that time: off wins over on."""
+        periods = [r for r in self.rules if covers(r, app) and self.active(r, at)]
+        return next(iter([r for r in periods if r.action == "stop"] or periods), None)
+
+    def decide(self, app: App, events: list[Event]) -> tuple[ScheduleRule, str] | None:
+        """What to do of an app at the time of these events (all at the same one), and for which rule. None: a period
+        says otherwise."""
+        held = self.holding(app, events[-1].at)
+        if held is not None:
+            return next(((e.rule, held.action) for e in reversed(events) if e.action == held.action), None)
+        last = events[-1]
+        return last.rule, self._after_end(app, last, []) if last.ending else last.action
+
+    def _after_end(self, app: App, end: Event, seen: list[ScheduleRule]) -> str:
+        """What an app becomes at the end of the last period that held it: what the other rules say of that time. If
+        they turn it both off and on, their latest time; else their latest time during the period; else the opposite
+        of the period."""
+        seen = [*seen, end.rule]
+        others = [r for r in self.rules if covers(r, app) and r not in seen]
+        both = any(r.until for r in others) or len({r.action for r in others}) == 2
+        since = None if both else self._period_start(end)
+        latest = None
+        for rule in others:
+            event = self._latest(rule, end.at)
+            if event and (since is None or event.at >= since) and (latest is None or event.at >= latest.at):
+                latest = event
+        if latest is None:
+            return end.action
+        return self._after_end(app, latest, seen) if latest.ending else latest.action
+
+    def _latest(self, rule: ScheduleRule, at: datetime) -> Event | None:
+        """The last time of a rule at that time or before."""
+        start = self._before(rule, False, at)
+        if start is None or not rule.until:
+            return start and Event(start, rule)
+        end = next(self._after(rule, True, start))
+        return Event(end, rule, True) if end <= at else Event(start, rule)
+
+    def _period_start(self, end: Event) -> datetime:
+        previous = self._before(end.rule, True, end.at - MINUTE)
+        if previous is None:
+            return datetime.min.replace(tzinfo=UTC)
+        return next(self._after(end.rule, False, previous - MINUTE))
 
 
-def forecast(app: App, rules: list[ScheduleRule], timezone: str, now: datetime, until: datetime) -> list[tuple[datetime, bool]]:
+def forecast(app: App, timeline: Timeline, now: datetime, until: datetime) -> list[tuple[datetime, bool]]:
     """When the rules will turn the app on (True) or off (False), if nobody touches it and nothing refuses."""
-    times: dict[datetime, ScheduleRule] = {}
-    for rule in rules:
-        if rule.paused or not acts_on(rule, app):
-            continue
-        for at in _times(rule, timezone, now):
-            if at > until:
-                break
-            times[at] = rule  # at the same minute, the last rule of the list
     on = {AppState.ON: True, AppState.STARTING: True, AppState.OFF: False, AppState.STOPPING: False}.get(app.state)
     ours, changes = app.by.startswith(USER), []
-    for at in sorted(times):
-        rule = times[at]
-        wanted = rule.action == "start"
+    for at, events in itertools.groupby(timeline.between(now, until, app), key=lambda e: e.at):
+        decision = timeline.decide(app, list(events))
+        if decision is None:
+            continue
+        rule, wanted = decision[0], decision[1] == "start"
         if on is wanted or not (rule.force or ours or (on and not wanted)):
             continue
         on, ours = wanted, True
@@ -96,10 +194,10 @@ def forecast(app: App, rules: list[ScheduleRule], timezone: str, now: datetime, 
 
 @dataclass
 class Job:
-    """A rule whose time has come, on the clusters not looked at yet."""
+    """The rules whose time has come at the same minute, on the clusters not looked at yet."""
 
-    rule: ScheduleRule
     at: datetime
+    events: list[Event]
     clusters: set[str]
 
 
@@ -108,6 +206,7 @@ class Wanted:
     """What a rule wants for one app, until it is done, pointless or given up."""
 
     rule: ScheduleRule
+    action: str
     at: datetime
     reason: str = ""
 
@@ -123,6 +222,7 @@ class Scheduler:
     ):
         self.settings, self.cache, self.actions, self.history, self.now = settings, cache, actions, history, now
         self.sleep = asyncio.sleep
+        self.timeline = Timeline(settings.schedules.rules, settings.schedules.timezone)
         self.started = now()
         # without a history, nothing tells what was already done before the restart: no catch-up
         self.last = self.started - CATCH_UP if history is not None else self.started
@@ -152,14 +252,12 @@ class Scheduler:
 
     def _collect(self, now: datetime) -> None:
         """The rules whose time came since the last round."""
-        schedules = self.settings.schedules
-        for rule in schedules.rules:
-            at = None if rule.paused else due(rule, schedules.timezone, self.last, now)
-            if at is not None:
-                log.info("schedule %s: %s, due at %s", rule.name, rule.action, stamp(at))
-                self.jobs.append(Job(rule, at, set(self.cache.clusters())))
+        for at, events in itertools.groupby(self.timeline.between(self.last, now), key=lambda e: e.at):
+            events = list(events)
+            for e in events:
+                log.info("schedule %s: %s, due at %s", e.rule.name, "end" if e.ending else e.action, stamp(at))
+            self.jobs.append(Job(at, events, set(self.cache.clusters())))
         self.last = max(self.last, now)
-        self.jobs.sort(key=lambda j: j.at)  # stable: at the same minute, the order of the list
 
     def _resolve(self, now: datetime) -> None:
         """Find the apps of the rules, on the clusters that answer. The latest time wins; at the same minute, the
@@ -171,24 +269,31 @@ class Scheduler:
                 job.clusters.discard(cluster)
                 for app in self.cache.apps([cluster]):
                     key = (cluster, app.name)
-                    if covers(job.rule, app) and (key not in self.wanted or self.wanted[key].at <= job.at):
-                        self.wanted[key] = Wanted(job.rule, job.at)
+                    events = [e for e in job.events if covers(e.rule, app)]
+                    if not events or (key in self.wanted and self.wanted[key].at > job.at):
+                        continue
+                    if decision := self.timeline.decide(app, events):
+                        self.wanted[key] = Wanted(*decision, job.at)
+                    else:
+                        held = self.timeline.holding(app, job.at).name
+                        names = ", ".join(e.rule.name for e in events)
+                        log.info("schedule %s: %s/%s left as it is, held by %s", names, cluster, app.name, held)
         for job in [j for j in self.jobs if now >= j.at + RETRY_FOR]:
-            missed = [c for c in sorted(job.clusters) if not job.rule.clusters or _any(job.rule.clusters, c)]
-            if missed:
-                log.warning("schedule %s: given up on %s, which did not answer", job.rule.name, ", ".join(missed))
+            for rule in (e.rule for e in job.events):
+                if missed := [c for c in sorted(job.clusters) if not rule.clusters or _any(rule.clusters, c)]:
+                    log.warning("schedule %s: given up on %s, which did not answer", rule.name, ", ".join(missed))
             job.clusters.clear()
         self.jobs = [j for j in self.jobs if j.clusters]
 
     async def _settle(self, key: tuple[str, str], want: Wanted) -> bool:
         """Act on the app if it still makes sense. False: not possible now, to try again."""
-        app, action = self.cache.get(*key), want.rule.action
+        app, action = self.cache.get(*key), want.action
         if app is None:
             return True
         if app.state in (AppState.STOPPING, AppState.STARTING):  # an action that runs: see what it leaves
             want.reason = "another action was running"
             return False
-        if not self._makes_sense(app, want.rule):
+        if not self._makes_sense(app, want.rule, action):
             return True
         if want.at <= self.started:
             try:
@@ -207,10 +312,10 @@ class Scheduler:
         return self.actions.launch(app, action, steps, USER + want.rule.name)
 
     @staticmethod
-    def _makes_sense(app: App, rule: ScheduleRule) -> bool:
+    def _makes_sense(app: App, rule: ScheduleRule, action: str) -> bool:
         """Always, unless the app is already as the rule wants it. With force: false, what someone did is left."""
         allowed = rule.force or app.by.startswith(USER)
-        if rule.action == "stop":
+        if action == "stop":
             return app.switchable and (app.state == AppState.ON or (app.state != AppState.OFF and allowed))
         return app.state != AppState.ON and allowed
 
@@ -221,10 +326,10 @@ class Scheduler:
 
     async def _give_up(self, key: tuple[str, str], want: Wanted) -> None:
         cluster, name = key
-        log.warning("schedule %s: %s %s/%s given up: %s", want.rule.name, want.rule.action, cluster, name, want.reason)
+        log.warning("schedule %s: %s %s/%s given up: %s", want.rule.name, want.action, cluster, name, want.reason)
         if self.history is None:
             return
-        entry = Entry(stamp(self.now()), cluster, name, want.rule.action, USER + want.rule.name, SKIPPED, 0.0, want.reason)
+        entry = Entry(stamp(self.now()), cluster, name, want.action, USER + want.rule.name, SKIPPED, 0.0, want.reason)
         try:
             await asyncio.to_thread(self.history.add, entry)
         except Exception:  # noqa: BLE001

@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   example for Homepage ([API](docs/api.md#home-dashboard)).
 - `config.losesData`: the apps that keep data outside a volume. Their switch asks **Turn off and lose data?**, still in two clicks
   ([configuration](docs/configuration.md#apps-that-lose-data)). The detail panel of every app lists its `emptyDir` volumes, which a stop empties.
+- Schedule rules can have an end, `until`: one rule says "off from 20:00 to 08:00", and **the rules that overlap combine**: the ones that
+  keep an app off add up. The rules without `until` work as before ([schedules](docs/schedules.md#periods)). `GET /api/schedules` gives
+  `until` and the next `runs`, ends included.
 
 ## [1.0.2] - 2026-12-23
 

@@ -25,7 +25,14 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from kube_power import annotations as ann  # noqa: E402
 from kube_power.clusters import Cluster  # noqa: E402
-from kube_power.config import ArgocdSettings, AuthSettings, OperatorRecipe, ScheduleRule, SchedulesSettings, Settings  # noqa: E402
+from kube_power.config import (  # noqa: E402
+    ArgocdSettings,
+    AuthSettings,
+    OperatorRecipe,
+    ScheduleRule,
+    SchedulesSettings,
+    Settings,
+)
 from kube_power.history import Entry  # noqa: E402
 from kube_power.model import AppState  # noqa: E402
 from kube_power.resources import requests_annotation  # noqa: E402
@@ -278,9 +285,9 @@ def demo_app(auth: bool = False):
     settings.loses_data = ["gitea"]
     settings.schedules = SchedulesSettings(
         rules=[
-            ScheduleRule("media-night", "stop", "0 23 * * MON-FRI", categories=["media", "photos"]),
-            ScheduleRule("media-morning", "start", "0 7 * * MON-FRI", categories=["media", "photos"]),
-            ScheduleRule("lab-weekend", "stop", "0 20 * * FRI", clusters=["lab"]),
+            ScheduleRule("media-night", "stop", "0 23 * * MON-FRI", until="0 7 * * *", categories=["media", "photos"]),
+            ScheduleRule("photos-late", "stop", "0 1 * * *", until="0 9 * * *", categories=["photos"]),
+            ScheduleRule("lab-weekend", "stop", "0 20 * * FRI", until="0 8 * * MON", clusters=["lab"]),
             ScheduleRule("documents-month-end", "start", "0 6 L * *", categories=["documents"], force=False),
             ScheduleRule("awx-first-friday", "stop", "0 20 * * FRI#1", timezone="UTC", apps=["awx"], paused=True),
         ]
