@@ -354,11 +354,15 @@ class NotificationTarget:
     topic: str = ""  # ntfy
     chat_id: str | int = ""  # telegram
     token_file: str = ""  # ntfy, telegram (of the bot) and webhook
+    priorities: dict[str, int] = field(default_factory=dict)  # ntfy: the ones that differ from NTFY_PRIORITIES
 
+
+# How loud ntfy is for each kind of message, from 1 (silent) to 5 (urgent). An app that did not come back is the worst one.
+NTFY_PRIORITIES = {"start": 5, "stop": 4, "unreachable": 4, "skipped": 3, "test": 3}
 
 # type: (the keys it needs, the ones it may have). A tuple in the first: one of them, not both.
 NOTIFICATION_TYPES: dict[str, tuple[tuple, tuple]] = {
-    "ntfy": (("url", "topic"), ("token_file",)),
+    "ntfy": (("url", "topic"), ("token_file", "priorities")),
     "discord": (("url_file",), ()),
     "telegram": (("token_file", "chat_id"), ("url",)),
     "webhook": ((("url", "url_file"),), ("token_file",)),
@@ -593,7 +597,9 @@ def check_notifications(notifications: NotificationsSettings) -> None:
         if target.type not in NOTIFICATION_TYPES:
             raise ValueError(f"{key}: type {target.type!r}, expected one of {', '.join(NOTIFICATION_TYPES)}")
         needed, optional = NOTIFICATION_TYPES[target.type]
-        given = [f.name for f in fields(target) if f.name not in ("name", "type") and getattr(target, f.name) not in ("", None)]
+        given = [
+            f.name for f in fields(target) if f.name not in ("name", "type") and getattr(target, f.name) not in ("", None, {})
+        ]
         for need in needed:
             choice = need if isinstance(need, tuple) else (need,)
             if len([k for k in choice if k in given]) != 1:
@@ -603,6 +609,16 @@ def check_notifications(notifications: NotificationsSettings) -> None:
             raise ValueError(f"{key}: {', '.join(extra)} is not for {target.type}")
         if target.url and not re.match(r"https?://[^/\s]+", str(target.url)):
             raise ValueError(f"{key}: url is not an http(s) URL")
+        _check_priorities(key, target.priorities)
+
+
+def _check_priorities(key: str, priorities: object) -> None:
+    if priorities is None:
+        return
+    if not isinstance(priorities, dict) or any(k not in NTFY_PRIORITIES for k in priorities):
+        raise ValueError(f"{key}: priorities, expected some of {', '.join(NTFY_PRIORITIES)}")
+    if any(type(v) is not int or not 1 <= v <= 5 for v in priorities.values()):
+        raise ValueError(f"{key}: priorities, expected numbers from 1 (silent) to 5 (urgent)")
 
 
 def check_auth(auth: AuthSettings) -> None:

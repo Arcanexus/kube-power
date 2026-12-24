@@ -117,6 +117,41 @@ async def test_one_message_for_problems_close_together(tmp_path, kind, url, auth
     assert status["ok"] and status["error"] == ""
 
 
+def _problem(kind, action="start"):
+    return Problem(kind, "", "lab", "immich", action, "alex")
+
+
+@pytest.mark.parametrize(
+    ("priorities", "problems", "expected"),
+    [
+        ({}, [_problem("failed", "start")], 5),
+        ({}, [_problem("failed", "stop")], 4),
+        ({}, [_problem("unreachable")], 4),
+        ({}, [_problem("skipped")], 3),
+        ({}, [_problem("skipped"), _problem("failed", "start"), _problem("failed", "stop")], 5),
+        ({"start": 2, "skipped": 1}, [_problem("failed", "start")], 2),
+        ({"start": 2, "skipped": 1}, [_problem("skipped")], 1),
+        ({"start": 2, "skipped": 1}, [_problem("failed", "start"), _problem("failed", "stop")], 4),
+        (None, [_problem("skipped")], 3),
+    ],
+)
+async def test_ntfy_priority_is_the_highest_of_the_problems(tmp_path, priorities, problems, expected):
+    server = Server()
+    target = _target(tmp_path, "ntfy")
+    target.priorities = priorities
+    await _run(_notifier(server, target), *problems)
+    assert server.bodies[0]["priority"] == expected
+
+
+@pytest.mark.parametrize(("priorities", "expected"), [({}, 3), ({"test": 1}, 1)])
+async def test_ntfy_priority_of_the_test(tmp_path, priorities, expected):
+    server = Server()
+    target = _target(tmp_path, "ntfy")
+    target.priorities = priorities
+    await _notifier(server, target).test()
+    assert server.bodies[0]["priority"] == expected
+
+
 async def test_webhook_gets_the_events(tmp_path):
     server = Server()
     await _run(_notifier(server, _target(tmp_path, "webhook")), FAILED)
@@ -290,6 +325,13 @@ def test_settings():
         ({"name": "w", "type": "webhook"}, "webhook needs url or urlFile"),
         ({"name": "w", "type": "webhook", "url": "https://x", "urlFile": "/x"}, "webhook needs url or urlFile"),
         ({**NTFY, "token": "s3cr3t"}, "unknown setting 'token'"),
+        ({**NTFY, "priorities": {"failed": 5}}, "priorities, expected some of start, stop, unreachable, skipped, test"),
+        ({**NTFY, "priorities": 5}, "priorities, expected some of start"),
+        ({**NTFY, "priorities": {"start": 6}}, "priorities, expected numbers from 1"),
+        ({**NTFY, "priorities": {"start": 0}}, "priorities, expected numbers from 1"),
+        ({**NTFY, "priorities": {"start": "high"}}, "priorities, expected numbers from 1"),
+        ({**NTFY, "priorities": {"start": True}}, "priorities, expected numbers from 1"),
+        ({"name": "w", "type": "webhook", "url": "https://x", "priorities": {"start": 5}}, "priorities is not for webhook"),
     ],
 )
 def test_settings_refused(target, message):

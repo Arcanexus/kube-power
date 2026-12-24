@@ -47,7 +47,7 @@ notifications:
 
 | Type | Keys | In the Secret |
 | --- | --- | --- |
-| `ntfy` | `url` (the server) and `topic` | `tokenKey`: an access token, optional |
+| `ntfy` | `url` (the server) and `topic`; [`priorities`](#priorities), optional | `tokenKey`: an access token, optional |
 | `discord` | none | `urlKey` (`url`): the whole URL of the webhook, from the settings of the channel, Integrations |
 | `telegram` | `chatId`; `url` for a Bot API server of your own | `tokenKey` (`token`): the token of the bot, from @BotFather. Write to the bot first, or add it to the group |
 | `webhook` | `url`, unless it is a secret | `urlKey` for a secret URL; `tokenKey`: sent as `Authorization: Bearer`, optional |
@@ -61,6 +61,36 @@ minute later. If the Secret is missing, kube-power runs, and its logs say that t
 
 **On the public ntfy.sh, anyone who knows a topic can read it**, and the messages name your apps, pods and clusters: choose a name that
 cannot be guessed, or a topic with access control and a token.
+
+## Priorities
+
+ntfy rings according to the priority of a message, from 1 (silent, at the bottom of the list) to 5 (urgent, vibrates for long). kube-power
+chooses it from what happened:
+
+| Key | Message | Priority |
+| --- | --- | --- |
+| `start` | A start failed: the app is not back | 5 |
+| `stop` | A stop failed | 4 |
+| `unreachable` | A cluster did not answer to a rule | 4 |
+| `skipped` | A rule gave up on an app | 3 |
+| `test` | The test of the About page | 3 |
+
+A message with several problems takes the highest one. To change some of them, for each target:
+
+```yaml
+notifications:
+  targets:
+    - name: phone
+      type: ntfy
+      url: https://ntfy.sh
+      topic: a-name-nobody-can-guess
+      priorities:
+        start: 4
+        skipped: 2                     # seen in the list, without a sound
+```
+
+For the ntfy of the chart, the same keys go in `ntfy.priorities`. The sound and the vibration of each priority are set in the ntfy app of the
+phone. Discord, Telegram and the webhook have no priority: the webhook gets the `type` and the `action` of each problem.
 
 ## ntfy of the chart
 

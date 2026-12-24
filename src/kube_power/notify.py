@@ -17,7 +17,7 @@ from pathlib import Path
 import httpx
 from prometheus_client import Counter
 
-from kube_power.config import NotificationsSettings, NotificationTarget
+from kube_power.config import NTFY_PRIORITIES, NotificationsSettings, NotificationTarget
 from kube_power.metrics import REGISTRY
 from kube_power.web.i18n import LOCALES
 
@@ -108,13 +108,21 @@ def _with_link(message: Message, size: int) -> str:
     return _shorten(f"{message.title}\n{message.body}", size - len(end)) + end
 
 
+def _priority(target: NotificationTarget, message: Message) -> int:
+    """The highest one of the problems of the message; one without any problem is a test."""
+    priorities = NTFY_PRIORITIES | (target.priorities or {})
+    kinds = {e["action"] if e["type"] == "failed" else e["type"] for e in message.events} or {"test"}
+    return max(priorities[kind] for kind in kinds)
+
+
 def _request(target: NotificationTarget, message: Message) -> tuple[str, dict, dict]:
     """The URL, the headers and the JSON body for a target."""
     url = _read(target.url_file, "URL") if target.url_file else target.url
     token = _read(target.token_file, "token") if target.token_file else ""
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     if target.type == "ntfy":
-        body = {"topic": target.topic, "title": message.title, "message": _shorten_bytes(message.body, 4096), "priority": 4}
+        body = {"topic": target.topic, "title": message.title, "message": _shorten_bytes(message.body, 4096)}
+        body["priority"] = _priority(target, message)
         return url.rstrip("/") + "/", headers, body | ({"click": message.url} if message.url else {})
     if target.type == "discord":  # no mention: a reason may hold @everyone
         return url, {}, {"content": _with_link(message, 2000), "allowed_mentions": {"parse": []}}

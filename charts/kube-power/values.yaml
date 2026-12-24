@@ -100,6 +100,7 @@ notifications:
   #    topic: a-name-nobody-can-guess
   #    existingSecret: kube-power-ntfy       # optional, for a topic with access control
   #    tokenKey: token
+  #    priorities: {start: 5, stop: 4, unreachable: 4, skipped: 3, test: 3}   # 1 (silent) to 5 (urgent), these by default
   #  - name: chat
   #    type: discord
   #    existingSecret: kube-power-discord    # the whole URL of the webhook is a secret
@@ -119,6 +120,7 @@ ntfy:
   enabled: false
   url: ""                       # address for the phones and the browsers, https://ntfy.example.com: its own host name, no path
   topic: kube-power             # where kube-power writes
+  priorities: {}                # how loud each kind of message is, as in notifications.targets
   existingSecret: ""            # keys users, tokens (as in auth-users and auth-tokens of ntfy) and token (the one of kube-power)
   config: {}                    # more keys of server.yml
   #  auth-access: ["kube-power:kube-power:wo", "alex:kube-power:ro"]

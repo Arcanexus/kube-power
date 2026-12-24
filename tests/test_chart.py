@@ -155,7 +155,15 @@ def test_chart_config_roundtrip(tmp_path):
 
 
 TARGETS = [
-    {"name": "phone", "type": "ntfy", "url": "https://ntfy.sh", "topic": "kp", "existingSecret": "ntfy", "tokenKey": "t"},
+    {
+        "name": "phone",
+        "type": "ntfy",
+        "url": "https://ntfy.sh",
+        "topic": "kp",
+        "existingSecret": "ntfy",
+        "tokenKey": "t",
+        "priorities": {"skipped": 2},
+    },
     {"name": "chat", "type": "discord", "existingSecret": "discord"},
     {"name": "family", "type": "telegram", "chatId": -1001234567890, "existingSecret": "telegram"},
     {"name": "auto", "type": "webhook", "url": "https://n8n.example.com/hook"},
@@ -252,7 +260,8 @@ def test_chart_ntfy_server(tmp_path):
 
 @needs_helm
 def test_chart_ntfy_is_a_target_of_the_notifications(tmp_path):
-    docs = render(tmp_path, {**FULL, "ntfy": NTFY, "notifications": {"language": "fr", "targets": TARGETS}})
+    ntfy = {**NTFY, "priorities": {"start": 4, "test": 1}}
+    docs = render(tmp_path, {**FULL, "ntfy": ntfy, "notifications": {"language": "fr", "targets": TARGETS}})
     path = tmp_path / "config.yaml"
     path.write_text(docs[("ConfigMap", "kp-kube-power")]["data"]["config.yaml"])
     settings = load_settings(str(path)).notifications
@@ -260,6 +269,7 @@ def test_chart_ntfy_is_a_target_of_the_notifications(tmp_path):
     assert len(settings.targets) == 5 and settings.language == "fr"
     assert settings.targets[2].chat_id == "-1001234567890"
     assert (target.name, target.type, target.url) == ("ntfy", "ntfy", "http://kp-kube-power-ntfy")
+    assert (settings.targets[0].priorities, target.priorities) == ({"skipped": 2}, {"start": 4, "test": 1})
     assert (target.topic, target.token_file) == ("kube-power", "/etc/kube-power/notifications/4/token")
     volumes = {v["name"]: v.get("secret") for v in pod_spec(docs)["volumes"]}
     assert volumes["notification-4"] == {"secretName": "kp-ntfy", "optional": True}
