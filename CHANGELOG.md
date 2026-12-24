@@ -15,9 +15,13 @@ All notable changes to this project are documented here. The format follows
   `GET /api/logs`.
 - `logs.format: text`: coloured lines for `kubectl logs`. The setting existed and did nothing; `json` stays the default. An unknown format or
   level now stops kube-power at startup.
+- **Priorities** of the ntfy messages: 5 for a start that failed, 4 for a stop that failed or a cluster that did not answer, 3 for a rule that
+  gave up and for the test; the highest one when a message has several problems. `priorities` changes them for each target, `ntfy.priorities`
+  for the ntfy of the chart ([priorities](docs/notifications.md#priorities)).
 
 ### Changed
 
+- The messages to ntfy were all of priority 4: see the priorities above.
 - The logs say more of what matters: who asked for each stop and start and how long it took, a stop or a start refused or interrupted, the apps
   read on each cluster, a cluster, a Prometheus or a metrics-server that no longer answers and that is back, the notifications sent. And less of
   the rest: one line for an action that failed (a warning with the reason), one line per outage, the errors of Kubernetes without their headers,

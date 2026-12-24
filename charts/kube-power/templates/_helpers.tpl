@@ -86,6 +86,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- with .Values.ntfy.existingSecret }}
 {{- $target = merge $target (dict "existingSecret" . "tokenKey" "token") }}
 {{- end }}
+{{- with .Values.ntfy.priorities }}
+{{- $target = merge $target (dict "priorities" .) }}
+{{- end }}
 {{- $targets = append $targets $target }}
 {{- end }}
 {{- toJson $targets }}

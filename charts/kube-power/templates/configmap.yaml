@@ -73,7 +73,7 @@
 {{- $name := required (printf "notifications.targets[%d].name is required" $i) $t.name }}
 {{- $type := required (printf "notifications.targets[%d].type is required (ntfy, discord, telegram or webhook)" $i) $t.type }}
 {{- range $key := keys $t }}
-{{- if not (has $key (list "name" "type" "url" "topic" "chatId" "existingSecret" "urlKey" "tokenKey")) }}
+{{- if not (has $key (list "name" "type" "url" "topic" "chatId" "priorities" "existingSecret" "urlKey" "tokenKey")) }}
 {{- fail (printf "notifications.targets[%d]: unknown key %s (a URL or a token that is a secret goes in existingSecret, with urlKey or tokenKey)" $i $key) }}
 {{- end }}
 {{- end }}
@@ -93,6 +93,7 @@
 {{- /* a number of YAML is a float here, which would be written -1.001e+12 */ -}}
 {{- with $t.topic }}{{ $_ := set $target "topic" (ternary . (printf "%d" (int64 .)) (kindIs "string" .)) }}{{ end }}
 {{- with $t.chatId }}{{ $_ := set $target "chatId" (ternary . (printf "%d" (int64 .)) (kindIs "string" .)) }}{{ end }}
+{{- with $t.priorities }}{{ $_ := set $target "priorities" . }}{{ end }}
 {{- with $urlKey }}{{ $_ := set $target "urlFile" (printf "/etc/kube-power/notifications/%d/%s" $i .) }}{{ end }}
 {{- with $tokenKey }}{{ $_ := set $target "tokenFile" (printf "/etc/kube-power/notifications/%d/%s" $i .) }}{{ end }}
 {{- $targets = append $targets $target }}
