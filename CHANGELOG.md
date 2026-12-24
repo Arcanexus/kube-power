@@ -26,7 +26,7 @@ change.
   cluster. `notifications.targets` in the values, the secrets in existing Secrets ([notifications](docs/notifications.md)). New metric
   `kube_power_notifications_total`. The About page shows the last result of each target and sends a test (`POST /api/notifications/test`).
 - Optional **ntfy server in the chart** (`ntfy.enabled`, off by default): the notifications stay on your cluster, behind accounts kept in a Secret,
-  and kube-power writes to it without anything in `notifications.targets` ([notifications](docs/notifications.md#ntfy-of-the-chart)).
+  and kube-power writes to it without anything in `notifications.targets`. `ntfy.retention` says how long it keeps the messages ([notifications](docs/notifications.md#ntfy-of-the-chart)).
 
 ### Security
 

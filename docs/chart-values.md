@@ -42,7 +42,7 @@ same thing.
 | `auth.oidc.*` | see values | Single sign-on, as in kube-tower: `issuer`, `existingSecret` (`clientId`, `clientSecret`), `scopes`, claims, `adminGroups`, `readonlyGroups`, `roleGroups`, `defaultRole`, `caFile` |
 | `dex.enabled` / `.name` / `.connectors` / `.image` / `.resources` | `false` / `Dex` / `[]` / `ghcr.io/dexidp/dex:v2.46.1` / 10m, 32Mi | A Dex served on `<auth.url>/api/dex` |
 | `ntfy.enabled` / `.url` / `.topic` / `.existingSecret` | `false` / `""` / `kube-power` / `""` | An [ntfy server](notifications.md#ntfy-of-the-chart) of your own, added to the targets: its public address, where kube-power writes, the Secret with `users`, `tokens` and `token` |
-| `ntfy.config` / `.existingClaim` | `{}` / `""` | More keys of its `server.yml`; PVC of its messages |
+| `ntfy.retention` / `.existingClaim` / `.config` | `12h` / `""` / `{}` | How long it keeps the messages (`0`: not at all); their PVC; more keys of its `server.yml` |
 | `ntfy.ingress.enabled` / `.className` / `.annotations` / `.tls` | `false` / `""` / `{}` / `[]` | Ingress for the host of `ntfy.url` |
 | `ntfy.image` / `.resources` / `.nodeSelector` / `.tolerations` / `.affinity` | `docker.io/binwiederhier/ntfy:v2.39.0` / 10m, 32Mi / `{}` / `[]` / `{}` | Pod settings |
 | `service.type` / `.port` | `ClusterIP` / `80` | Service of the UI and the API |
