@@ -25,6 +25,7 @@ from kube_power.auth import COOKIE, Authenticator, User
 from kube_power.config import PERMISSIONS
 from kube_power.oidc import OidcClient, OidcError, pkce
 from kube_power.web.i18n import t
+from kube_power.web.security import LOGIN_BODY, read_body
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +34,8 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 OPEN_PATHS = ("/healthz", "/readyz", "/login", "/auth/", "/api/dex/", "/static/")
 OIDC_COOKIE = "kube_power_oidc"  # state of a login with the provider, while the user is there
 OIDC_LOGIN_TIME = 600  # seconds to log in with the provider
-FAILED_LOGIN_DELAY = 1.0  # seconds: slows down password guessing
+FAILED_LOGIN_DELAY = 1.0  # seconds: slows down password guessing, with auth.Throttle
+TOO_MANY = "too many failed logins from this address: wait 5 minutes"
 # Who sends the request being served, for the templates: (login on, user).
 current: ContextVar[tuple[bool, User | None]] = ContextVar("kube_power_user", default=(False, None))
 
@@ -112,6 +114,25 @@ def _client(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
+async def basic_user(request: Request, auth: Authenticator) -> tuple[User | None, bool]:
+    """The user of the Basic auth of a request, and whether its address failed too many times (then nothing is checked).
+    A wrong password is slowed down and logged, as on the login page."""
+    header, address = request.headers.get("authorization", ""), _client(request)
+    if not header.lower().startswith("basic "):
+        return None, False
+    if auth.throttle.blocked(address):
+        return None, True
+    if (user := auth.from_basic(header)) is None:
+        await failed_login(auth, auth.basic_name(header), address)
+    return user, False
+
+
+async def failed_login(auth: Authenticator, name: str, address: str) -> None:
+    auth.throttle.failed(address)
+    log.warning("failed login for %r from %s", name, address)
+    await asyncio.sleep(FAILED_LOGIN_DELAY)
+
+
 def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None) -> None:
     from kube_power.web.templating import templates  # the layout and its assets
 
@@ -127,12 +148,8 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         scheme, _, value = request.headers.get("authorization", "").partition(" ")
         return value.strip() if scheme.lower() == "bearer" else ""
 
-    def user_of(request: Request) -> User | None:
-        if (cookie := request.cookies.get(COOKIE)) and (user := auth.from_session(cookie)):
-            return user
-        if (header := request.headers.get("authorization")) and (user := auth.from_basic(header)):
-            return user
-        return auth.anonymous
+    def session_of(request: Request) -> User | None:
+        return auth.from_session(cookie) if (cookie := request.cookies.get(COOKIE)) else None
 
     def unauthenticated(request: Request) -> Response:
         path = request.url.path
@@ -148,13 +165,19 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
     @app.middleware("http")
     async def authenticate(request: Request, call_next):
         path = request.url.path
+        opened = path.startswith(OPEN_PATHS) or (path == "/metrics" and settings.metrics_public)
         refused = ""
         if key := api_key_of(request):  # a key given: no fallback to a session or the anonymous role
             user, refused = auth.from_api_key(key)
-        else:
-            user = user_of(request)
+        elif (user := session_of(request)) is None:
+            blocked = False
+            if not opened:  # the Basic auth sent to Dex is the one of its own clients
+                user, blocked = await basic_user(request, auth)
+            if blocked:
+                return JSONResponse({"detail": TOO_MANY}, status_code=429)
+            user = user or auth.anonymous
         current.set((True, user))
-        if path.startswith(OPEN_PATHS) or (path == "/metrics" and settings.metrics_public):
+        if opened:
             return await call_next(request)
         if refused:
             log.warning("%s %s from %s refused: %s", request.method, path, _client(request), refused)
@@ -199,14 +222,16 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
 
     @app.post("/login", include_in_schema=False)
     async def login(request: Request):
-        form = {k: v[0] for k, v in parse_qs((await request.body()).decode(errors="replace")).items()}
+        body = await read_body(request, LOGIN_BODY)
+        form = {k: v[0] for k, v in parse_qs(body.decode(errors="replace")).items()}
         name, password = form.get("username", "").strip(), form.get("password", "")
         if not auth.ready():
             return login_page(request, t("login.not_ready"), 503, name)
+        if auth.throttle.blocked(_client(request)):
+            return login_page(request, t("login.blocked"), 429, name)
         user = auth.check_password(name, password)
         if user is None:
-            log.warning("failed login for %r from %s", name, _client(request))
-            await asyncio.sleep(FAILED_LOGIN_DELAY)
+            await failed_login(auth, name, _client(request))
             return login_page(request, t("login.wrong"), 401, name)
         log.info("%s (%s) logged in from %s", user.name, user.role, _client(request), extra={"user": user.name})
         return logged_in(request, user, f"./{safe_next(form.get('next', ''))}")

@@ -26,6 +26,7 @@ from kube_power.web.csrf import add_csrf_protection
 from kube_power.web.dex import add_dex_proxy
 from kube_power.web.i18n import add_language
 from kube_power.web.login import add_login
+from kube_power.web.security import add_api_docs, add_security_headers
 
 
 def create_app(
@@ -56,18 +57,20 @@ def create_app(
                 await running
 
     app = FastAPI(
-        title="kube-power", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json"
+        title="kube-power", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url="/api/openapi.json"
     )
     app.state.settings, app.state.cache, app.state.history = settings, cache, history
     app.state.actions, app.state.notifier = actions, notifier
     app.state.logs = LogBuffer()  # empty: main.py gives the one the logs go to
     app.include_router(api.router)
     ui.mount(app)
+    add_api_docs(app)
     add_csrf_protection(app)
     if settings.auth.enabled:
         auth = auth or Authenticator(settings.auth)
         add_login(app, auth)
         if settings.auth.dex_url:
             add_dex_proxy(app, settings.auth.dex_url, settings.auth.oidc.issuer)
-    add_language(app)  # last, so first to run: the login page follows it too
+    add_language(app)  # after the login, so before it: the login page follows it too
+    add_security_headers(app)  # last, so on every answer, the refusals too
     return app

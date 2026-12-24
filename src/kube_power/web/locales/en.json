@@ -151,6 +151,7 @@
   "login.help_html": "The password of the <code>admin</code> account is in the key <code>admin.password</code> of the Secret <code>kube-power-auth</code>, see the <a href=\"https://github.com/Arcanexus/kube-power/wiki/Authentication\" target=\"_blank\" rel=\"noopener\">documentation</a>.",
   "login.not_ready": "kube-power is creating its authentication Secret: try again in a minute.",
   "login.wrong": "Wrong user name or password.",
+  "login.blocked": "Too many failed logins from this address: try again in 5 minutes.",
   "login.sso_down": "Single sign-on is unavailable: {error}",
   "login.sso_failed": "Single sign-on failed: {error}",
   "js.live": "live",

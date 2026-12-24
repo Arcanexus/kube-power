@@ -30,6 +30,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- The link of an app is only ever an `http(s)` address: Argo CD also takes the ones written in an annotation, and a `javascript:` address there
+  could run with the session of whoever clicked on it.
+- Password guessing: Basic auth was neither slowed down nor logged. It is now like the login page, and ten failures from an address make it wait
+  5 minutes.
+- `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy` on every answer: no foreign script, no page of
+  kube-power in a frame.
+- A request to `/login` or `/api/dex/` bigger than 16 KiB or 1 MiB is refused: anyone could fill the memory of the pod before the login.
+- `/api/docs` loads one version of Swagger UI, checked by its hash. `/redoc`, never documented, is gone.
+- The workflows pin the actions of third parties to a commit, and the build of the image lost a permission it did not use.
 - The user and the password written in a URL (the one of Prometheus) are masked in the logs.
 
 ## [1.1.0] - 2026-12-24

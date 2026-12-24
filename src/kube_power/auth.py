@@ -107,6 +107,28 @@ def ensure_secret(core: client.CoreV1Api, namespace: str, name: str) -> dict[str
     return data
 
 
+class Throttle:
+    """The failed logins of each address, forgotten after `window` seconds: from `tries` of them, it has to wait."""
+
+    def __init__(self, tries: int = 10, window: float = 300, kept: int = 10_000):
+        self.tries, self.window, self.kept = tries, window, kept
+        self.failures: dict[str, list[float]] = {}
+
+    def _recent(self, address: str, now: float) -> list[float]:
+        return [at for at in self.failures.get(address, ()) if now - at < self.window]
+
+    def blocked(self, address: str, now: float | None = None) -> bool:
+        return len(self._recent(address, time.monotonic() if now is None else now)) >= self.tries
+
+    def failed(self, address: str, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        recent = [*self._recent(address, now), now][-self.tries :]
+        self.failures.pop(address, None)  # the last address to fail is the last one of the dict
+        self.failures[address] = recent
+        while len(self.failures) > self.kept:
+            del self.failures[next(iter(self.failures))]
+
+
 class Authenticator:
     """Checks passwords, session cookies and API keys."""
 
@@ -115,6 +137,7 @@ class Authenticator:
         # Values of the auth Secret read from the Kubernetes API at startup: used until the kubelet has mounted
         # the Secret (about a minute after it is created).
         self.fallback: dict[str, str] = {}
+        self.throttle = Throttle()
         self._bad_format: set[str] = set()  # API keys whose value is in the wrong format, already logged
 
     @property
@@ -221,6 +244,12 @@ class Authenticator:
 
     def from_basic(self, header: str) -> User | None:
         """The user of an `Authorization: Basic` header (scripts calling the API)."""
+        credentials = self._basic(header)
+        return self.check_password(*credentials) if credentials else None
+
+    @staticmethod
+    def _basic(header: str) -> tuple[str, str] | None:
+        """(name, password) of an `Authorization: Basic` header."""
         scheme, _, credentials = header.partition(" ")
         if scheme.lower() != "basic":
             return None
@@ -228,7 +257,11 @@ class Authenticator:
             name, _, password = base64.b64decode(credentials).decode().partition(":")
         except (ValueError, binascii.Error):
             return None
-        return self.check_password(name, password)
+        return name, password
+
+    def basic_name(self, header: str) -> str:
+        """The account an `Authorization: Basic` header names, for the logs."""
+        return (self._basic(header) or ("",))[0]
 
     @staticmethod
     def _api_key_raw(key: ApiKey) -> str:

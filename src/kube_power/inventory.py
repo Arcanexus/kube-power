@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
+
 from kube_power import annotations as ann
 from kube_power.classify import classify
 from kube_power.config import OperatorRecipe, Settings
 from kube_power.model import SCALED_KINDS, SUSPENDED_KIND, App, AppState, Workload
 
+WEB_ADDRESS = re.compile(r"https?://", re.I)
 WORKLOAD_KINDS = (*SCALED_KINDS, SUSPENDED_KIND)
 
 
@@ -63,7 +66,8 @@ def build_app(cluster: str, application: dict, workloads: list[Workload], settin
     name = meta.get("name", "")
     kind, reason = classify(name, status.get("resources") or [], settings)
     state = ann.state_of(annotations)
-    urls = (status.get("summary") or {}).get("externalURLs") or []
+    # an annotation of any resource can add one to the list: never a link that runs something (javascript:)
+    urls = [u for u in (status.get("summary") or {}).get("externalURLs") or [] if WEB_ADDRESS.match(str(u))]
     return App(
         cluster=cluster,
         name=name,

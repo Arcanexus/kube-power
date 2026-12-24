@@ -16,6 +16,8 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
+from kube_power.web.security import DEX_BODY, read_body
+
 log = logging.getLogger(__name__)
 
 PREFIX = "/api/dex/"
@@ -33,8 +35,9 @@ def add_dex_proxy(app: FastAPI, dex_url: str, issuer: str, transport: httpx.Asyn
     async def dex(request: Request, path: str):
         url = f"{base}/{path}" + (f"?{request.url.query}" if request.url.query else "")
         headers = [(k, v) for k, v in request.headers.items() if k.lower() not in HOP_HEADERS]
+        body = await read_body(request, DEX_BODY)
         try:
-            resp = await client.request(request.method, url, headers=headers, content=await request.body())
+            resp = await client.request(request.method, url, headers=headers, content=body)
         except httpx.HTTPError as exc:
             log.warning("Dex not reachable at %s: %r", dex_url, exc)
             return Response(f"Dex is not reachable ({exc!r}): check the Dex pod of kube-power", 502, media_type="text/plain")
