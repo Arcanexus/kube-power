@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from kubernetes import client
 
 from kube_power import annotations as ann
 from kube_power.classify import stop_plan
@@ -318,8 +319,14 @@ def test_kubernetes_source(monkeypatch):
     from kube_power.config import ArgocdSettings
     from kube_power.state import KubernetesSource
 
+    def answer(items, version="", status=200):
+        data = json.dumps({"items": items, "metadata": {"resourceVersion": version}}).encode()
+        return mock.Mock(status=status, data=data)
+
+    def named(name):  # as Kubernetes sends it, with what nobody reads
+        return {"metadata": {"name": name, "managedFields": [{"manager": "kubectl"}]}}
+
     api = mock.Mock()
-    api.sanitize_for_serialization.side_effect = lambda o: {"metadata": {"name": o}}
     cluster = Cluster("k3s", "https://k3s", "in-cluster", api, argocd=ArgocdSettings(namespace="gitops"))
     registry = mock.Mock()
     registry.argocd_client.return_value = (api, "gitops")
@@ -331,23 +338,24 @@ def test_kubernetes_source(monkeypatch):
         mock.patch("kube_power.state.watch.Watch") as watcher,
     ):
         source = KubernetesSource(cluster, registry)
-        custom.return_value.list_namespaced_custom_object.return_value = {
-            "items": [{"metadata": {"name": "immich"}}],
-            "metadata": {"resourceVersion": "42"},
-        }
+        custom.return_value.list_namespaced_custom_object.return_value = answer([named("immich")], "42")
         assert source.list("Application") == ([{"metadata": {"name": "immich"}, "kind": "Application"}], "42")
-        custom.return_value.list_namespaced_custom_object.assert_called_with("argoproj.io", "v1alpha1", "gitops", "applications")
-        apps.return_value.list_deployment_for_all_namespaces.return_value = mock.Mock(
-            items=["web"], metadata=mock.Mock(resource_version="7")
+        custom.return_value.list_namespaced_custom_object.assert_called_with(
+            "argoproj.io", "v1alpha1", "gitops", "applications", _preload_content=False
         )
+        apps.return_value.list_deployment_for_all_namespaces.return_value = answer([named("web")], "7")
         assert source.list("Deployment") == ([{"metadata": {"name": "web"}, "kind": "Deployment"}], "7")
-        watcher.return_value.stream.return_value = iter([{"type": "MODIFIED", "object": "web"}])
+        watcher.return_value.stream.return_value = iter([{"type": "MODIFIED", "object": named("web")}])
         assert list(source.watch("Deployment", "7")) == [("MODIFIED", {"metadata": {"name": "web"}, "kind": "Deployment"})]
         _, kwargs = watcher.return_value.stream.call_args
         assert kwargs["resource_version"] == "7"
-        core.return_value.list_pod_for_all_namespaces.return_value.items = ["p"]
-        core.return_value.list_node.return_value.items = ["n"]
+        core.return_value.list_pod_for_all_namespaces.return_value = answer([named("p")])
+        core.return_value.list_node.return_value = answer([named("n")])
         assert source.pods() == [{"metadata": {"name": "p"}}] and source.nodes() == [{"metadata": {"name": "n"}}]
+        core.return_value.list_node.return_value = answer([], status=403)
+        with pytest.raises(client.ApiException) as error:
+            source.nodes()
+        assert error.value.status == 403
         assert source.ops().app_namespace == "gitops"
         assert source.prometheus() is None
         cluster.prometheus.url = "http://prom"

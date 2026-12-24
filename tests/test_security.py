@@ -80,6 +80,14 @@ def test_api_docs_use_one_version_checked_by_its_hash():
     assert security.SWAGGER in r.headers["content-security-policy"]
 
 
+def test_pages_are_compressed_but_not_the_live_events():
+    c, _ = _client(_settings(), _sources())
+    with c:
+        assert c.get("/cards", headers={"Accept-Encoding": "gzip"}).headers["content-encoding"] == "gzip"
+        assert "content-encoding" not in c.get("/cards", headers={"Accept-Encoding": "identity"}).headers
+        assert "content-encoding" not in c.get("/healthz", headers={"Accept-Encoding": "gzip"}).headers
+
+
 # --- links --------------------------------------------------------------------------------------------
 def test_only_a_web_address_becomes_the_link_of_an_app():
     sources = _sources()
