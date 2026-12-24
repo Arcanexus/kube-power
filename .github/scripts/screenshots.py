@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from kube_power import annotations as ann  # noqa: E402
-from kube_power.clusters import Cluster  # noqa: E402
+from kube_power.clusters import Cluster, ClusterStatus  # noqa: E402
 from kube_power.config import (  # noqa: E402
     ArgocdSettings,
     AuthSettings,
@@ -276,6 +276,9 @@ class Registry:
     def clusters(self):
         return list(self.by_name.values())
 
+    def statuses(self):
+        return [ClusterStatus(c.name, c.server, c.source, True, "v1.35.2+k3s1") for c in self.by_name.values()]
+
     def get(self, name):
         return self.by_name.get(name)
 
@@ -293,6 +296,8 @@ def demo_app(auth: bool = False):
         NotificationTarget("phone", "ntfy", url="https://ntfy.example.com", topic="kube-power"),
         NotificationTarget("chat", "discord", url_file="/nowhere"),
     ]
+    settings.clusters.argocd.url = "https://argocd.example.com/"
+    settings.clusters.prometheus.url = "http://prometheus.monitoring:9090"
     settings.schedules = SchedulesSettings(
         rules=[
             ScheduleRule("media-night", "stop", "0 23 * * MON-FRI", until="0 7 * * *", categories=["media", "photos"]),
@@ -365,6 +370,8 @@ SHOTS = {
     "schedules-agenda": ("schedules", 1280, 900, "light", "agenda"),
     "schedules-table": ("schedules", 1280, 860, "light", "table"),
     "about": ("about", 1280, 900, "light", None),
+    "administration": ("administration", 1280, 900, "light", None),
+    "administration-clusters": ("administration?tab=clusters", 1280, 420, "light", None),
     "login": ("login", 1280, 720, "light", None),
 }
 

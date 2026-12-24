@@ -141,7 +141,8 @@ def test_every_doc_is_in_pages():
     assert found == listed
     expected = {
         "quick-start.md", "installation.md", "configuration.md", "clusters.md", "authentication.md", "rbac.md",
-        "recipes.md", "schedules.md", "notifications.md", "ui-cards.md", "ui-table.md", "ui-nodes.md", "api.md", "metrics.md",
+        "recipes.md", "schedules.md", "notifications.md", "ui-cards.md", "ui-table.md", "ui-nodes.md",
+        "ui-administration.md", "api.md", "metrics.md",
         "permissions.md",
         "security.md", "troubleshooting.md", "upgrading.md", "development.md", "chart-values.md", "README.md",
     }  # fmt: skip

@@ -47,13 +47,16 @@ ACTION_PATHS = [
 
 def required_permissions(method: str, path: str, query) -> tuple[str, ...]:
     """What a request needs besides a login: nothing for the pages and reads, `power` to stop and start an app,
-    `settings` to test the notifications, `logs` for the logs, every permission (admin) for any other change."""
+    `settings` for the Administration page and to test the notifications, `logs` for the logs, every permission
+    (admin) for any other change."""
     if method not in SAFE_METHODS:
         if path in ("/logout", "/login"):
             return ()
         return next((needed for pattern, needed in ACTION_PATHS if pattern.fullmatch(path)), PERMISSIONS)
     if path.startswith("/api/logs"):
         return ("logs",)
+    if path.rstrip("/") == "/administration":
+        return ("settings",)
     return ()
 
 

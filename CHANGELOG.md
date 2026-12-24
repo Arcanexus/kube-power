@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Administration** page, in the user menu: the configuration in use with what differs from the defaults, also as YAML, every declared cluster
+  and the state of the API keys. Read only, never a secret, for the roles with the `settings` permission
+  ([Administration page](docs/ui-administration.md)).
+
 ## [1.1.0] - 2026-12-24
 
 Notifications when something fails, and schedule rules that have an end, run once and combine. The configurations of 1.0.x keep working without a

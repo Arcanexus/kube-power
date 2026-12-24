@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from kube_power.model import AppState
 from kube_power.placement import NodeFit, Placement
 from kube_power.resources import NodeUsage, empty_dirs
-from kube_power.web import api, login, planning
+from kube_power.web import administration, api, login, planning
 from kube_power.web.i18n import COOKIE as LANG_COOKIE
 from kube_power.web.i18n import LOCALES, cpu, mem, t
 from kube_power.web.templating import STATIC, templates
@@ -244,6 +244,21 @@ def mount(app: FastAPI) -> None:
             show_targets=login.can("settings"),
             components=[("Python", platform.python_version()), ("FastAPI", fastapi.__version__)],
         )
+
+    @app.get("/administration", include_in_schema=False)  # needs the permission `settings` (login.py)
+    async def administration_page(request: Request, cluster: str = "", tab: str = "") -> HTMLResponse:
+        _clusters(request, cluster)
+        tab = tab if tab in administration.TABS else "settings"
+        context = {"tab": tab, "tabs": administration.TABS}
+        if tab == "settings":
+            settings = request.app.state.settings
+            context.update(sections=administration.sections(settings), settings_yaml=administration.as_yaml(settings))
+        elif tab == "clusters":
+            found = administration.clusters(request)
+            context["clusters"] = [c for c in found if cluster in ("", c["name"])]
+        else:
+            context["api_keys"] = administration.api_keys(request)
+        return _page(request, "administration.html", "administration", cluster, **context)
 
     @app.get("/apps/{cluster}/{name}", include_in_schema=False)
     async def detail(request: Request, cluster: str, name: str) -> HTMLResponse:
