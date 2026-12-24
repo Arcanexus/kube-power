@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 from kube_power import annotations as ann
 from kube_power.classify import classify
@@ -34,17 +35,21 @@ def workload_from(obj: dict, in_app: bool = True) -> Workload:
     )
 
 
-def workloads_of(application: dict, objects: list[dict], recipe: OperatorRecipe | None) -> list[Workload]:
+def by_key(objects: Iterable[dict]) -> dict[tuple, dict]:
+    """The objects by (kind, namespace, name): made once for all the Applications of a cluster."""
+    return {(o.get("kind"), _meta(o).get("namespace", ""), _meta(o).get("name")): o for o in objects}
+
+
+def workloads_of(application: dict, objects: dict[tuple, dict], recipe: OperatorRecipe | None) -> list[Workload]:
     """The workloads of an Application: the Deployments, StatefulSets and CronJobs of its status.resources,
     in that order, and with an operator recipe every other one of the recipe's namespaces."""
     resources = (application.get("status") or {}).get("resources") or []
     wanted = [(r.get("kind"), r.get("namespace") or "", r.get("name")) for r in resources if r.get("kind") in WORKLOAD_KINDS]
-    by_key = {(o.get("kind"), _meta(o).get("namespace", ""), _meta(o).get("name")): o for o in objects}
-    workloads = [workload_from(by_key[key]) for key in wanted if key in by_key]
+    workloads = [workload_from(objects[key]) for key in wanted if key in objects]
     if recipe is not None:
         known = set(wanted)
         for kind in WORKLOAD_KINDS:
-            for key, obj in by_key.items():
+            for key, obj in objects.items():
                 if key[0] == kind and key[1] in recipe.namespaces and key not in known:
                     workloads.append(workload_from(obj, in_app=False))
     return workloads

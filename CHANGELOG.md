@@ -23,6 +23,8 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - The messages to ntfy were all of priority 4: see the priorities above.
+- Lighter: the pods, the nodes and the workloads are read about fifteen times faster, and kept without the fields kube-power never uses; a
+  change on a cluster is taken in about six times faster; the pages, scripts and styles are compressed.
 - The logs say more of what matters: who asked for each stop and start and how long it took, a stop or a start refused or interrupted, the apps
   read on each cluster, a cluster, a Prometheus or a metrics-server that no longer answers and that is back, the notifications sent. And less of
   the rest: one line for an action that failed (a warning with the reason), one line per outage, the errors of Kubernetes without their headers,

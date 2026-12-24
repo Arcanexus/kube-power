@@ -9,6 +9,7 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 
 from kube_power import __version__
 from kube_power.actions import Actions
@@ -65,6 +66,8 @@ def create_app(
     app.include_router(api.router)
     ui.mount(app)
     add_api_docs(app)
+    # first, so the closest to the pages: it knows their size. It leaves the live events alone
+    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
     add_csrf_protection(app)
     if settings.auth.enabled:
         auth = auth or Authenticator(settings.auth)

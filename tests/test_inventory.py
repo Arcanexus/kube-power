@@ -4,7 +4,7 @@ from pathlib import Path
 
 from kube_power import annotations as ann
 from kube_power.config import OperatorRecipe, Settings
-from kube_power.inventory import build_app, pods_of, workload_from, workloads_of
+from kube_power.inventory import build_app, by_key, pods_of, workload_from, workloads_of
 from kube_power.model import AppKind, AppState
 
 DATA = Path(__file__).parent / "data"
@@ -46,7 +46,7 @@ def test_workload_from():
 
 def test_build_app_from_application():
     application = _application()
-    workloads = workloads_of(application, CLUSTER_OBJECTS, None)
+    workloads = workloads_of(application, by_key(CLUSTER_OBJECTS), None)
     app = build_app("k3s", application, workloads, _settings())
     assert (app.cluster, app.name, app.namespace) == ("k3s", "immich", "argocd")
     assert app.kind == AppKind.SIMPLE and app.state == AppState.ON
@@ -109,7 +109,7 @@ def test_operator_workloads_include_recipe_namespaces():
         _obj("Deployment", "elsewhere", "x"),
     ]
     recipe = OperatorRecipe(namespaces=["ascender"], operator_namespace="ascender")
-    workloads = workloads_of(application, objects, recipe)
+    workloads = workloads_of(application, by_key(objects), recipe)
     assert [(w.name, w.in_app) for w in workloads] == [("operator", True), ("ascender-web", False), ("ascender-postgres", False)]
 
 
@@ -125,7 +125,7 @@ def _pod(ns, name, labels, phase="Running", ready=True, owner_job=None):
 
 
 def test_pods_of_app():
-    workloads = workloads_of(_application(), CLUSTER_OBJECTS, None)
+    workloads = workloads_of(_application(), by_key(CLUSTER_OBJECTS), None)
     pods = [
         _pod("immich", "server-1", {"app": "immich-server"}),
         _pod("immich", "pg-0", {"app": "immich-postgres"}),

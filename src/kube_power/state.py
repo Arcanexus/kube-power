@@ -9,6 +9,7 @@ Nothing is stored outside the clusters: a restarted kube-power rebuilds everythi
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -19,7 +20,7 @@ from kubernetes import client, watch
 
 from kube_power.clusters import Cluster, ClusterRegistry, application_selector
 from kube_power.config import Settings
-from kube_power.inventory import WORKLOAD_KINDS, build_app, pods_of, workloads_of
+from kube_power.inventory import WORKLOAD_KINDS, build_app, by_key, pods_of, workloads_of
 from kube_power.kubeops import ARGO_GROUP, ARGO_PLURAL, ARGO_VERSION, KubeOps, KubernetesOps, explain
 from kube_power.model import App, AppState
 from kube_power.placement import Placement, free_nodes, place, pods_to_start
@@ -63,6 +64,21 @@ class ClusterSource(Protocol):
     def ops(self) -> KubeOps: ...
 
 
+def _read(function: Callable, *args) -> dict:
+    """The answer of a list as Kubernetes sends it. The client would build an object for each field of each pod, only to
+    be made a dict again: fifteen times slower, and it holds back the pages meanwhile."""
+    response = function(*args, _preload_content=False)
+    if not 200 <= response.status <= 299:
+        raise client.ApiException(http_resp=response)
+    return json.loads(response.data)
+
+
+def _light(obj: dict) -> dict:
+    """Without managedFields, often the biggest part of an object: who wrote which field, never used here."""
+    (obj.get("metadata") or {}).pop("managedFields", None)
+    return obj
+
+
 class KubernetesSource:
     """A cluster's objects through the Kubernetes API: Applications from the cluster holding them (filtered
     on their destination), everything else from the cluster itself."""
@@ -83,30 +99,28 @@ class KubernetesSource:
             "CronJob": batch.list_cron_job_for_all_namespaces,
         }[kind], ()
 
-    def _dict(self, kind: str, obj) -> dict:
-        data = obj if isinstance(obj, dict) else self.api.sanitize_for_serialization(obj)
-        data["kind"] = kind  # items of a list have no kind
-        return data
+    @staticmethod
+    def _dict(kind: str, obj: dict) -> dict:
+        return _light(obj) | {"kind": kind}  # items of a list have no kind
 
     def list(self, kind: str) -> tuple[list[dict], str]:
         function, args = self._list_function(kind)
-        result = function(*args)
-        if isinstance(result, dict):
-            return [self._dict(kind, i) for i in result.get("items") or []], (result.get("metadata") or {}).get(
-                "resourceVersion", ""
-            )
-        return [self._dict(kind, i) for i in result.items], result.metadata.resource_version
+        result = _read(function, *args)
+        version = (result.get("metadata") or {}).get("resourceVersion", "")
+        return [self._dict(kind, i) for i in result.get("items") or []], version
 
     def watch(self, kind: str, resource_version: str) -> Iterator[tuple[str, dict]]:
         function, args = self._list_function(kind)
-        for event in watch.Watch().stream(function, *args, resource_version=resource_version, timeout_seconds=WATCH_TIMEOUT):
+        for event in watch.Watch(return_type="object").stream(
+            function, *args, resource_version=resource_version, timeout_seconds=WATCH_TIMEOUT
+        ):
             yield event["type"], self._dict(kind, event["object"])
 
     def pods(self) -> list[dict]:
-        return [self.api.sanitize_for_serialization(p) for p in client.CoreV1Api(self.api).list_pod_for_all_namespaces().items]
+        return [_light(p) for p in _read(client.CoreV1Api(self.api).list_pod_for_all_namespaces).get("items") or []]
 
     def nodes(self) -> list[dict]:
-        return [self.api.sanitize_for_serialization(n) for n in client.CoreV1Api(self.api).list_node().items]
+        return [_light(n) for n in _read(client.CoreV1Api(self.api).list_node).get("items") or []]
 
     def metrics(self, namespaces: list[str]) -> dict[tuple[str, str], tuple[float, int]]:
         return _sync_metrics(self.api, namespaces)
@@ -267,7 +281,8 @@ class StateCache:
 
     def application(self, cluster: str, name: str) -> dict | None:
         store = self.stores.get(cluster)
-        return next((o for (_, n), o in store.objects["Application"].items() if n == name), None) if store else None
+        app = store.apps.get(name) if store else None
+        return store.objects["Application"].get((app.namespace, name)) if app else None
 
     def workload_objects(self, app: App) -> list[dict]:
         """The Kubernetes objects of the workloads of an app."""
@@ -371,7 +386,10 @@ class StateCache:
     def _rebuild(self, cluster: str) -> None:
         """Apps of a cluster from its objects; state events for the apps whose state changed."""
         store = self.stores[cluster]
-        workloads = [o for kind in WORKLOAD_KINDS for o in store.objects[kind].values()]
+        workloads = by_key(o for kind in WORKLOAD_KINDS for o in store.objects[kind].values())
+        pods_in: dict[str, list[dict]] = {}
+        for pod in store.pods:
+            pods_in.setdefault(_key(pod)[0], []).append(pod)
         apps: dict[str, App] = {}
         pods_by_app: dict[str, list[dict]] = {}
         for application in store.objects["Application"].values():
@@ -383,7 +401,8 @@ class StateCache:
             elif app.state in (AppState.STOPPING, AppState.STARTING):
                 app.state = AppState.INTERRUPTED
             apps[name] = app
-            pods_by_app[name] = pods_of(app_workloads, store.pods)
+            namespaces = dict.fromkeys(w.namespace for w in app_workloads)
+            pods_by_app[name] = pods_of(app_workloads, [p for n in namespaces for p in pods_in.get(n, ())])
         old, store.apps, store.pods_by_app = store.apps, apps, pods_by_app
         for name, app in apps.items():
             if name not in old or _state_tuple(old[name]) != _state_tuple(app):
