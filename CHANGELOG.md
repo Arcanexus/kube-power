@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Optional **ntfy server in the chart** (`ntfy.enabled`, off by default): the notifications stay on your cluster, behind accounts kept in a Secret,
+  and kube-power writes to it without anything in `notifications.targets` ([notifications](docs/notifications.md#ntfy-of-the-chart)).
+
 ## [1.1.0] - 2026-12-23
 
 Notifications when something fails, and schedule rules that have an end, run once and combine. The configurations of 1.0.x keep working without a

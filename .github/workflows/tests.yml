@@ -115,7 +115,8 @@ jobs:
           helm lint charts/kube-power
           helm lint charts/kube-power --set ingress.enabled=true --set metrics.serviceMonitor.enabled=true \
             --set networkPolicy.enabled=true --set dex.enabled=true --set auth.url=https://power.example.com \
-            --set 'clusters[0].name=lab' --set 'clusters[0].server=https://lab:6443' \
+            --set ntfy.enabled=true --set ntfy.url=https://ntfy.example.com --set ntfy.existingSecret=ntfy \
+            --set ntfy.ingress.enabled=true --set 'clusters[0].name=lab' --set 'clusters[0].server=https://lab:6443' \
             --set 'clusters[0].argocd.url=https://argocd.lab' --set 'clusters[0].prometheus.existingSecret=lab-prom' \
             --set 'clusters[1].existingSecret=staging'
       - uses: actions/setup-python@v7

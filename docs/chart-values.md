@@ -41,6 +41,10 @@ same thing.
 | `auth.url` | `""` | URL users open kube-power with (OIDC callback) |
 | `auth.oidc.*` | see values | Single sign-on, as in kube-tower: `issuer`, `existingSecret` (`clientId`, `clientSecret`), `scopes`, claims, `adminGroups`, `readonlyGroups`, `roleGroups`, `defaultRole`, `caFile` |
 | `dex.enabled` / `.name` / `.connectors` / `.image` / `.resources` | `false` / `Dex` / `[]` / `ghcr.io/dexidp/dex:v2.46.1` / 10m, 32Mi | A Dex served on `<auth.url>/api/dex` |
+| `ntfy.enabled` / `.url` / `.topic` / `.existingSecret` | `false` / `""` / `kube-power` / `""` | An [ntfy server](notifications.md#ntfy-of-the-chart) of your own, added to the targets: its public address, where kube-power writes, the Secret with `users`, `tokens` and `token` |
+| `ntfy.config` / `.existingClaim` | `{}` / `""` | More keys of its `server.yml`; PVC of its messages |
+| `ntfy.ingress.enabled` / `.className` / `.annotations` / `.tls` | `false` / `""` / `{}` / `[]` | Ingress for the host of `ntfy.url` |
+| `ntfy.image` / `.resources` / `.nodeSelector` / `.tolerations` / `.affinity` | `docker.io/binwiederhier/ntfy:v2.39.0` / 10m, 32Mi / `{}` / `[]` / `{}` | Pod settings |
 | `service.type` / `.port` | `ClusterIP` / `80` | Service of the UI and the API |
 | `service.metricsPort` | `9090` | Service `<release>-metrics`, for Prometheus only (never routed by the ingress) |
 | `ingress.enabled` / `.className` / `.annotations` / `.host` / `.path` / `.pathType` / `.tls` | `false` / `""` / `{}` / `kube-power.example.com` / `/` / `Prefix` / `[]` | Ingress of the UI |

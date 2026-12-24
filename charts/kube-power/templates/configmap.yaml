@@ -67,10 +67,9 @@
 {{- $_ := set $config "auth" $auth }}
 {{- end }}
 {{- /* Notifications: the URLs and tokens that are secrets are mounted too, and never written here by mistake */ -}}
-{{- with .Values.notifications }}
-{{- if .targets }}
+{{- with include "kube-power.notificationTargets" . | fromJsonArray }}
 {{- $targets := list }}
-{{- range $i, $t := .targets }}
+{{- range $i, $t := . }}
 {{- $name := required (printf "notifications.targets[%d].name is required" $i) $t.name }}
 {{- $type := required (printf "notifications.targets[%d].type is required (ntfy, discord, telegram or webhook)" $i) $t.type }}
 {{- range $key := keys $t }}
@@ -98,8 +97,7 @@
 {{- with $tokenKey }}{{ $_ := set $target "tokenFile" (printf "/etc/kube-power/notifications/%d/%s" $i .) }}{{ end }}
 {{- $targets = append $targets $target }}
 {{- end }}
-{{- $_ := set $config "notifications" (dict "language" (.language | default "en") "targets" $targets) }}
-{{- end }}
+{{- $_ := set $config "notifications" (dict "language" (($.Values.notifications).language | default "en") "targets" $targets) }}
 {{- end }}
 apiVersion: v1
 kind: ConfigMap

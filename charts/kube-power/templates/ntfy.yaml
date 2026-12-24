@@ -1,0 +1,180 @@
+{{- $ntfy := .Values.ntfy | default dict }}
+{{- if $ntfy.enabled }}
+{{- $name := printf "%s-ntfy" (include "kube-power.fullname" .) }}
+{{- $url := urlParse (toString ($ntfy.url | default "")) }}
+{{- if or (not (has $url.scheme (list "http" "https"))) (not $url.hostname) (not (has $url.path (list "" "/"))) }}
+{{- fail "ntfy.enabled needs ntfy.url: the address phones and browsers use, such as https://ntfy.example.com (ntfy cannot be served under a path)" }}
+{{- end }}
+{{- $extra := $ntfy.config | default dict }}
+{{- range $key := list "auth-users" "auth-tokens" }}
+{{- if hasKey $extra $key }}
+{{- fail (printf "ntfy.config: %s holds secrets, put it in ntfy.existingSecret (keys users and tokens)" $key) }}
+{{- end }}
+{{- end }}
+{{- $config := mergeOverwrite (dict
+  "base-url" (printf "%s://%s" $url.scheme $url.host)
+  "listen-http" ":8080"
+  "behind-proxy" true
+  "cache-file" "/var/lib/ntfy/cache.db"
+  "auth-file" "/var/lib/ntfy/auth.db"
+  "auth-default-access" "deny-all") (deepCopy $extra) }}
+{{- if and (not $ntfy.existingSecret) (eq (index $config "auth-default-access") "deny-all") }}
+{{- fail "ntfy.existingSecret is required: the Secret with the keys users, tokens and token (without it nobody could send or read a message)" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ntfy
+data:
+  server.yml: |
+    {{- toYaml $config | nindent 4 }}
+---
+# One replica, stopped before the next one starts: ntfy keeps its messages in SQLite, which has one writer
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ntfy
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "kube-power.ntfySelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kube-power.ntfySelectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ toYaml $config | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: ntfy
+          image: "{{ $ntfy.image.repository }}:{{ $ntfy.image.tag }}"
+          imagePullPolicy: {{ $ntfy.image.pullPolicy }}
+          args: ["serve", "--config", "/etc/ntfy/server.yml"]
+          {{- with $ntfy.existingSecret }}
+          env:
+            - name: NTFY_AUTH_USERS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: users
+            - name: NTFY_AUTH_TOKENS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: tokens
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+            periodSeconds: 20
+          resources:
+            {{- toYaml $ntfy.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/ntfy
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/ntfy
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        # The messages of the last 12 hours; users and tokens are written again at each start
+        - name: data
+          {{- if $ntfy.existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ $ntfy.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: {}
+      {{- with $ntfy.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $ntfy.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $ntfy.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ntfy
+spec:
+  selector:
+    {{- include "kube-power.ntfySelectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- if ($ntfy.ingress).enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kube-power.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ntfy
+  {{- with $ntfy.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $ntfy.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with $ntfy.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ $url.hostname | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+{{- end }}
+{{- end }}
