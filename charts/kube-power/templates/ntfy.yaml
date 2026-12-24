@@ -16,6 +16,7 @@
   "listen-http" ":8080"
   "behind-proxy" true
   "cache-file" "/var/lib/ntfy/cache.db"
+  "cache-duration" (kindIs "invalid" $ntfy.retention | ternary "12h" (toString $ntfy.retention))
   "auth-file" "/var/lib/ntfy/auth.db"
   "auth-default-access" "deny-all") (deepCopy $extra) }}
 {{- if and (not $ntfy.existingSecret) (eq (index $config "auth-default-access") "deny-all") }}
@@ -107,7 +108,7 @@ spec:
         - name: config
           configMap:
             name: {{ $name }}
-        # The messages of the last 12 hours; users and tokens are written again at each start
+        # The messages, for ntfy.retention; users and tokens are written again at each start
         - name: data
           {{- if $ntfy.existingClaim }}
           persistentVolumeClaim:

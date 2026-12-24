@@ -123,7 +123,8 @@ ntfy:
   config: {}                    # more keys of server.yml
   #  auth-access: ["kube-power:kube-power:wo", "alex:kube-power:ro"]
   #  upstream-base-url: https://ntfy.sh    # messages at once on iPhones: ntfy.sh then sees that there is one, not what it says
-  existingClaim: ""             # PVC of the messages of the last 12 hours; empty: lost when the pod is replaced
+  retention: 12h                # how long ntfy keeps the messages: 30m, 12h, 7d; 0: not kept, a phone that is offline misses them
+  existingClaim: ""             # PVC of the messages; empty: lost when the pod is replaced, whatever the retention
   image:
     repository: docker.io/binwiederhier/ntfy
     tag: v2.39.0

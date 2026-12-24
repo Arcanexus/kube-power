@@ -225,6 +225,7 @@ def test_chart_ntfy_server(tmp_path):
     docs = render(tmp_path, {**FULL, "ntfy": NTFY})
     config = yaml.safe_load(docs[("ConfigMap", "kp-kube-power-ntfy")]["data"]["server.yml"])
     assert config["base-url"] == "https://ntfy.example.com" and config["behind-proxy"] is True
+    assert config["cache-duration"] == "12h"
     assert config["auth-default-access"] == "deny-all" and config["auth-access"] == NTFY["config"]["auth-access"]
     deployment = docs[("Deployment", "kp-kube-power-ntfy")]["spec"]
     assert (deployment["replicas"], deployment["strategy"]) == (1, {"type": "Recreate"})
@@ -262,6 +263,14 @@ def test_chart_ntfy_is_a_target_of_the_notifications(tmp_path):
     assert (target.topic, target.token_file) == ("kube-power", "/etc/kube-power/notifications/4/token")
     volumes = {v["name"]: v.get("secret") for v in pod_spec(docs)["volumes"]}
     assert volumes["notification-4"] == {"secretName": "kp-ntfy", "optional": True}
+
+
+@needs_helm
+@pytest.mark.parametrize("retention, duration", [("7d", "7d"), (0, "0"), ("0", "0")])
+def test_chart_ntfy_retention(tmp_path, retention, duration):
+    docs = render(tmp_path, {"ntfy": {**NTFY, "retention": retention}})
+    config = yaml.safe_load(docs[("ConfigMap", "kp-kube-power-ntfy")]["data"]["server.yml"])
+    assert config["cache-duration"] == duration
 
 
 @needs_helm

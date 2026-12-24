@@ -105,8 +105,10 @@ of the Deployment being `<release>-ntfy`). In the app of the phone, add the topi
 - **It is down when the cluster is**, and says nothing then. A target outside the cluster next to it, or an uptime monitor elsewhere, covers that.
 - **iPhone**: Apple only lets ntfy.sh wake the app. Without `config.upstream-base-url: https://ntfy.sh`, the messages can come hours late. With it,
   ntfy.sh learns that there is a message, never what it says.
-- **Storage**: ntfy keeps the messages for 12 hours, for the phones that were offline. They are lost when the pod is replaced, unless
-  `ntfy.existingClaim` names a PVC. The chart creates none. Use block or local storage: SQLite does not work well on NFS.
+- **Retention**: ntfy keeps the messages for `ntfy.retention` (`12h`; `30m` or `7d` for example), for the phones that were offline and as a
+  history. With `0` they are not kept.
+- **Storage**: the messages are lost when the pod is replaced, unless `ntfy.existingClaim` names a PVC: set it with a long retention. The
+  chart creates none. ntfy writes there as user 65532. On NFS, SQLite needs working file locks (NFS 4).
 - Without `existingSecret`, `config.auth-default-access: read-write` opens the server to whoever reaches it. Then choose an `ntfy.topic` that
   cannot be guessed.
 - The Helm chart named in the documentation of ntfy is made by a third party. This one uses the official image, with the same restrictions as
