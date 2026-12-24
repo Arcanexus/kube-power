@@ -40,6 +40,7 @@ instead of fighting its self-heal, and it never deletes anything.
 | 👤 **Who did what** | Login, SSO, API keys, roles limited to some clusters; every action in the history, as an Event and in the logs. |
 | 📈 **Metrics and API** | `kube_power_*` on a port of their own, for Prometheus; the same data in JSON, with a summary for a home dashboard. |
 | 🔧 **Administration** | The configuration in use, what differs from the defaults, the clusters and the API keys, read only and without any secret; the logs live and in colour, with a search and a level. |
+| 📋 **SBOM** | The packages of the image, in the SPDX format, with each [release](https://github.com/Arcanexus/kube-power/releases). |
 | ℹ **About** | The version on every page, and an About page with the links, the license and what the instance runs. |
 
 <p align="center">

@@ -33,6 +33,19 @@ seccomp. With `networkPolicy.enabled`, only the ingress controller's namespace r
 Prometheus's namespace reaches the metrics port (9090, never on the ingress), and the pod may only reach
 DNS and the ports of `networkPolicy.egress`.
 
+## SBOM
+
+From 1.2.0, each [GitHub Release](https://github.com/Arcanexus/kube-power/releases) has `kube-power-vX.Y.Z.spdx.json`: the packages of the image
+(Alpine and Python) with their versions and licenses, in the SPDX format. A scanner reads it without the image:
+
+```sh
+gh release download v1.2.0 -R Arcanexus/kube-power -p '*.spdx.json'
+trivy sbom kube-power-v1.2.0.spdx.json          # or: grype sbom:kube-power-v1.2.0.spdx.json
+```
+
+It is made from the digest of the published image, for `linux/amd64`. The images of the main branch have theirs in the artifacts of the
+*Docker Build* run.
+
 ## Reporting a vulnerability
 
 See [SECURITY.md](../SECURITY.md).

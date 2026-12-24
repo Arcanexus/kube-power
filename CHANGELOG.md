@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format follows
 - **Priorities** of the ntfy messages: 5 for a start that failed, 4 for a stop that failed or a cluster that did not answer, 3 for a rule that
   gave up and for the test; the highest one when a message has several problems. `priorities` changes them for each target, `ntfy.priorities`
   for the ntfy of the chart ([priorities](docs/notifications.md#priorities)).
+- **SBOM**: each GitHub Release has the list of the packages of the image, `kube-power-vX.Y.Z.spdx.json` ([security](docs/security.md#sbom)).
 
 ### Changed
 
