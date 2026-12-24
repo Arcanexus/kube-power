@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kube_power import annotations as ann
-from kube_power.clusters import Cluster
+from kube_power.clusters import Cluster, ClusterStatus
 from kube_power.config import ArgocdSettings, AuthSettings, LocalUser, OperatorRecipe, RoleSettings, Settings
 from kube_power.history import Entry
 from kube_power.model import AppState
@@ -30,6 +30,9 @@ class Registry:
 
     def clusters(self):
         return list(self.by_name.values())
+
+    def statuses(self):
+        return [ClusterStatus(c.name, c.server, c.source, True, "v1.35.2+k3s1") for c in self.by_name.values()]
 
     def get(self, name):
         return self.by_name.get(name)

@@ -71,7 +71,7 @@ def test_login_flow(secret_dir, monkeypatch, caplog):
     assert "HttpOnly" in r.headers["set-cookie"] and "SameSite=lax" in r.headers["set-cookie"]
     assert "kube_power_session" in r.headers["set-cookie"]
     assert c.get("/").json() == {"user": "admin", "role": "admin"}
-    with caplog.at_level(logging.INFO):
+    with caplog.at_level(logging.DEBUG):  # the line everyone reads is the one of the action, with the app
         assert c.post(STOP).status_code == 202
     assert f"admin (admin): POST {STOP}" in caplog.text
 

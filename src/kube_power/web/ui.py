@@ -14,10 +14,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from kube_power.logger import KEPT, LEVELS
 from kube_power.model import AppState
 from kube_power.placement import NodeFit, Placement
 from kube_power.resources import NodeUsage, empty_dirs
-from kube_power.web import api, login, planning
+from kube_power.web import administration, api, login, planning
 from kube_power.web.i18n import COOKIE as LANG_COOKIE
 from kube_power.web.i18n import LOCALES, cpu, mem, t
 from kube_power.web.templating import STATIC, templates
@@ -244,6 +245,31 @@ def mount(app: FastAPI) -> None:
             show_targets=login.can("settings"),
             components=[("Python", platform.python_version()), ("FastAPI", fastapi.__version__)],
         )
+
+    @app.get("/administration", include_in_schema=False)  # needs `settings`, its Logs tab `logs` (login.py)
+    async def administration_page(request: Request, cluster: str = "", tab: str = "") -> HTMLResponse:
+        _clusters(request, cluster)
+        tab = tab if tab in administration.TABS else "settings"
+        context = {"tab": tab, "tabs": administration.tabs()}
+        if tab == "settings":
+            settings = request.app.state.settings
+            context.update(sections=administration.sections(settings), settings_yaml=administration.as_yaml(settings))
+        elif tab == "clusters":
+            found = administration.clusters(request)
+            context["clusters"] = [c for c in found if cluster in ("", c["name"])]
+        elif tab == "logs":
+            settings = request.app.state.settings
+            lowest = LEVELS.index(settings.logs.level.upper())
+            context.update(lines=administration.log_lines(request), levels=LEVELS[lowest:], kept=KEPT)
+        else:
+            context["api_keys"] = administration.api_keys(request)
+        return _page(request, "administration.html", "administration", cluster, **context)
+
+    @app.get("/api/logs/lines", include_in_schema=False)
+    async def log_lines(request: Request, after: int = 0) -> HTMLResponse:
+        """The new lines of the Logs tab, as the page shows them."""
+        lines = administration.log_lines(request, after)
+        return templates.TemplateResponse(request, "_log_lines.html", {"lines": lines})
 
     @app.get("/apps/{cluster}/{name}", include_in_schema=False)
     async def detail(request: Request, cluster: str, name: str) -> HTMLResponse:

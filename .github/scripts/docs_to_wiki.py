@@ -45,6 +45,7 @@ PAGES: list[tuple[str, list[tuple[str, str]]]] = [
         ("ui-cards.md", "Cards-view"),
         ("ui-table.md", "Table-view"),
         ("ui-nodes.md", "Nodes-view"),
+        ("ui-administration.md", "Administration"),
     ]),
     ("Reference", [
         ("configuration.md", "Configuration"),

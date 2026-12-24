@@ -23,6 +23,7 @@ from kube_power.config import ScheduleRule, Settings, local_time
 from kube_power.history import Entry, History
 from kube_power.model import App, AppState
 from kube_power.notify import Problem
+from kube_power.power import about
 from kube_power.state import StateCache
 
 log = logging.getLogger(__name__)
@@ -335,11 +336,13 @@ class Scheduler:
                     else:
                         held = self.timeline.holding(app, job.at).name
                         names = ", ".join(e.rule.name for e in events)
-                        log.info("schedule %s: %s/%s left as it is, held by %s", names, cluster, app.name, held)
+                        log.info("schedule %s: %s/%s left as it is, held by %s", names, cluster, app.name, held, extra=about(app))
         for job in [j for j in self.jobs if now >= j.at + RETRY_FOR]:
             for cluster in sorted(job.clusters):
                 for name, action in self._not_done(job, cluster):
-                    log.warning("schedule %s: %s given up on %s, which did not answer", name, action, cluster)
+                    log.warning(
+                        "schedule %s: %s given up on %s, which did not answer", name, action, cluster, extra={"cluster": cluster}
+                    )
                     self.actions.notify(Problem("unreachable", stamp(now), cluster, "", action, USER + name))
             job.clusters.clear()
         self.jobs = [j for j in self.jobs if j.clusters]
@@ -400,7 +403,8 @@ class Scheduler:
 
     async def _give_up(self, key: tuple[str, str], want: Wanted) -> None:
         cluster, name = key
-        log.warning("schedule %s: %s %s/%s given up: %s", want.rule.name, want.action, cluster, name, want.reason)
+        fields = {"cluster": cluster, "app": name}
+        log.warning("schedule %s: %s %s/%s given up: %s", want.rule.name, want.action, cluster, name, want.reason, extra=fields)
         at, user = stamp(self.now()), USER + want.rule.name
         self.actions.notify(Problem("skipped", at, cluster, name, want.action, user, want.reason))
         if self.history is None:

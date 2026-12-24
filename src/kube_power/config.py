@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 from cronsim import CronSim, CronSimError
 
-from kube_power import selectors
+from kube_power import logger, selectors
 
 DEFAULT_CONFIG_PATH = "/etc/kube-power/config.yaml"
 _DURATION_RE = re.compile(r"^(\d+)([smhd]?)$")
@@ -61,7 +61,7 @@ def check_api_key(key: str) -> str:
 @dataclass
 class LogsSettings:
     level: str = "INFO"
-    format: str = "json"
+    format: str = "json"  # json (one object per line) or text (coloured, to read with kubectl logs)
 
 
 @dataclass
@@ -438,6 +438,7 @@ def load_settings(path: str | None = None) -> Settings:
     clusters = settings.clusters
     argocd = [clusters.argocd.namespace, *(o.argocd.namespace for o in clusters.overrides.values())]
     settings.protected_namespaces = list(dict.fromkeys([*argocd, *settings.protected_namespaces]))
+    check_logs(settings.logs)
     check_operators(settings.operators)
     check_loses_data(settings.loses_data)
     check_limits(settings)
@@ -446,6 +447,13 @@ def load_settings(path: str | None = None) -> Settings:
     check_notifications(settings.notifications)
     check_auth(settings.auth)
     return settings
+
+
+def check_logs(logs: LogsSettings) -> None:
+    if str(logs.level).upper() not in logger.LEVELS:
+        raise ValueError(f"logs.level {logs.level!r}: expected one of {', '.join(logger.LEVELS)}")
+    if logs.format not in logger.FORMATS:
+        raise ValueError(f"logs.format {logs.format!r}: expected one of {', '.join(logger.FORMATS)}")
 
 
 def check_operators(operators: dict[str, OperatorRecipe]) -> None:

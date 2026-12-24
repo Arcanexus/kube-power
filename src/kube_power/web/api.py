@@ -23,6 +23,7 @@ from kube_power import annotations as ann
 from kube_power.actions import BUSY
 from kube_power.classify import Step
 from kube_power.config import ScheduleRule, local_time
+from kube_power.logger import LEVELS
 from kube_power.model import App, AppState
 from kube_power.schedule import USER, Timeline, acts_on, stamp
 from kube_power.state import EventHub, StateCache
@@ -189,6 +190,8 @@ async def _act(request: Request, cluster: str, name: str, action: str) -> JSONRe
     if not blocked and not actions.launch(app, action, steps, username):
         blocked = [BUSY]
     if blocked:
+        fields = {"cluster": cluster, "app": name, "action": action, "user": username, "event": "refused"}
+        log.warning("%s %s/%s asked by %s refused: %s", action, cluster, name, username, "; ".join(blocked), extra=fields)
         return JSONResponse({"error": "; ".join(blocked)}, 409)
     return JSONResponse({"state": (AppState.STOPPING if action == "stop" else AppState.STARTING).value}, 202)
 
@@ -269,6 +272,17 @@ async def test_notifications(request: Request):
     if not notifier.settings.targets:
         return JSONResponse({"error": "no notification target in the configuration"}, 409)
     return await notifier.test()
+
+
+@router.get("/api/logs")
+async def logs(request: Request, after: int = 0, level: str = "DEBUG") -> list[dict]:
+    """The last log lines, the oldest first: from a level up, and after a line already read (`seq`)."""
+    from kube_power.web import administration  # here: it imports this module
+
+    if (level := level.upper()) not in LEVELS:
+        raise HTTPException(422, f"level: expected one of {', '.join(LEVELS)}")
+    lowest = logging.getLevelName(level)
+    return [line.as_dict() for line in administration.log_lines(request, after) if logging.getLevelName(line.level) >= lowest]
 
 
 @router.get("/api/history")

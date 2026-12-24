@@ -49,6 +49,7 @@
               <button type="button" data-lang-choice="{{ key }}" aria-pressed="{{ 'true' if chosen_lang == key else 'false' }}" lang="{{ key }}">{{ name }}</button>
               {% endfor %}
             </div></div>
+          {% if can("settings") or can("logs") %}<a role="button" class="outline secondary" href="administration{% if can("settings") %}{{ query }}{% else %}?tab=logs{% endif %}" aria-label="{{ t("page.administration") }}">{{ icon("settings") }}<span>{{ t("page.administration") }}</span></a>{% endif %}
           <a role="button" class="outline secondary" href="about{{ query }}" aria-label="{{ t("page.about") }}">{{ icon("info") }}<span>{{ t("page.about") }}</span></a>
           {% if login_enabled %}
           {% if user and user.source != "anonymous" %}

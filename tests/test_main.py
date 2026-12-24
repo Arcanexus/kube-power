@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 from fastapi.testclient import TestClient
 
@@ -57,13 +58,13 @@ def test_serve_runs_both_ports_and_the_auth_secret(monkeypatch, tmp_path):
 def test_main_loads_settings(monkeypatch):
     called = []
 
-    async def serve(settings, registry=None):
-        called.append(settings)
+    async def serve(settings, registry=None, logs=None):
+        called.extend([settings, logs])
 
     monkeypatch.setattr(main, "serve", serve)
     monkeypatch.setattr(main, "load_settings", Settings)
     main.main()
-    assert isinstance(called[0], Settings)
+    assert isinstance(called[0], Settings) and called[1] in logging.getLogger().handlers
 
 
 def _seen_through(trusted, peer, headers):

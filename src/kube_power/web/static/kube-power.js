@@ -418,6 +418,7 @@
     day: { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
     date: { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" },
     hour: { hour: "2-digit", minute: "2-digit" },
+    log: { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" },
   };
 
   // --- schedules: three views of the same rules, the same filters --------------------------------------
@@ -468,6 +469,46 @@
     planFilter();
   }
 
+  // --- logs: the new lines every 2 seconds, the search and the level on the lines already there ----------
+  const LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"];
+  function filterLogs(lines = $$(".log")) {
+    const words = $("[data-log-search]").value.toLowerCase().split(/\s+/).filter(Boolean), lowest = LEVELS.indexOf($("[data-log-level]").value);
+    lines.forEach((line) => {
+      const text = line.textContent.toLowerCase();
+      line.hidden = LEVELS.indexOf(line.dataset.level) < lowest || !words.every((w) => text.includes(w));
+    });
+    $("[data-log-none]").hidden = $$(".log").some((line) => !line.hidden);
+  }
+  function wireLogs() {
+    const box = $("[data-logs]"); if (!box) return;
+    const end = () => { box.scrollTop = box.scrollHeight; }, pause = $("[data-log-pause]");
+    const paused = () => pause.getAttribute("aria-pressed") === "true";
+    let last = 0, reading = false;
+    const seen = () => { const line = box.lastElementChild; if (line) last = Number(line.dataset.seq); };
+    async function more() {
+      if (reading || document.hidden || paused()) return;
+      reading = true;
+      try {
+        const response = await fetch(`api/logs/lines?after=${last}`, { headers: { Accept: "text/html" } });
+        live(response.ok);
+        if (!response.ok || paused()) return;
+        const follow = box.scrollHeight - box.scrollTop - box.clientHeight < 40, holder = document.createElement("div");
+        holder.innerHTML = await response.text();
+        const lines = Array.from(holder.children); if (!lines.length) return;
+        localTimes(holder);
+        box.append(...lines); seen();
+        while (box.children.length > Number(box.dataset.kept)) box.firstElementChild.remove();
+        filterLogs(lines);
+        if (follow) end();
+      } catch (e) { live(false); } finally { reading = false; }
+    }
+    pause.addEventListener("click", () => { pause.setAttribute("aria-pressed", String(!paused())); if (!paused()) more(); });
+    $("[data-log-search]").addEventListener("input", () => { filterLogs(); end(); });
+    $("[data-log-level]").addEventListener("change", () => { filterLogs(); end(); });
+    seen(); filterLogs(); end();
+    setInterval(more, 2000);
+  }
+
   // --- wiring --------------------------------------------------------------------------------------
   document.addEventListener("click", (event) => {
     const target = event.target.closest("button, a");
@@ -506,6 +547,7 @@
     restoreFilters();
     if (view === "nodes") wirePreview();
     wirePlan();
+    wireLogs();
     if ($("[data-app]")) { connect(); setInterval(refetch, REFRESH); }
   });
 })();

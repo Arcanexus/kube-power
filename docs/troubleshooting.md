@@ -1,7 +1,7 @@
 # Troubleshooting
 
-kube-power logs one JSON line per event (`kubectl -n kube-power logs deploy/kube-power`); each stop and
-start has a line with `"event": "power"`. The history icon of the UI, the `kube-power-history` ConfigMap and
+The logs of kube-power are in the [Administration page](ui-administration.md#logs), and in `kubectl -n kube-power logs deploy/kube-power`:
+one JSON line per event, or coloured text with `config.logs.format: text`. Each stop and start has a line with `"event": "power"`. The history icon of the UI, the `kube-power-history` ConfigMap and
 the Events of the Application (`kubectl -n argocd describe application <app>`) tell the same story.
 
 ## An app is in error

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -19,7 +20,7 @@ from kubernetes import client, watch
 from kube_power.clusters import Cluster, ClusterRegistry, application_selector
 from kube_power.config import Settings
 from kube_power.inventory import WORKLOAD_KINDS, build_app, pods_of, workloads_of
-from kube_power.kubeops import ARGO_GROUP, ARGO_PLURAL, ARGO_VERSION, KubeOps, KubernetesOps
+from kube_power.kubeops import ARGO_GROUP, ARGO_PLURAL, ARGO_VERSION, KubeOps, KubernetesOps, explain
 from kube_power.model import App, AppState
 from kube_power.placement import Placement, free_nodes, place, pods_to_start
 from kube_power.resources import (
@@ -39,6 +40,7 @@ KINDS = ("Application", *WORKLOAD_KINDS)
 PODS_INTERVAL = 30  # seconds between two reads of the pods (counts)
 METRICS_INTERVAL = 15  # metrics-server
 PROMETHEUS_INTERVAL = 300  # 7-day peaks
+SAME_ERROR = 600.0  # seconds without a second line for the same error of a cluster
 BACKOFF_MIN, BACKOFF_MAX = 1, 30
 WATCH_TIMEOUT = 300  # a watch is reopened after this many seconds
 
@@ -157,6 +159,9 @@ class ClusterStore:
     peaks: dict[str, tuple[float | None, int | None]] = field(default_factory=dict)  # Prometheus, by app
     reachable: bool = False
     error: str = "not read yet"
+    down_logged: tuple[str, float] | None = None  # the last error logged and when, until the cluster answers again
+    last_down: tuple[str, float] = ("", 0.0)  # the same, kept after it answers
+    metrics_down: bool = False  # metrics-server does not answer, logged
     listed_kinds: set[str] = field(default_factory=set)  # kinds with one successful list
 
     @property
@@ -204,6 +209,7 @@ class StateCache:
                 self.selectors[cluster.name] = application_selector(cluster)
             except Exception as exc:  # noqa: BLE001 - e.g. argocd.cluster unknown: shown on the cluster
                 store.reachable, store.error = False, str(exc)
+                log.warning("cluster %s not used: %s", cluster.name, exc, extra={"cluster": cluster.name})
 
     # --- reads ------------------------------------------------------------------------------------
     def clusters(self) -> list[str]:
@@ -287,18 +293,45 @@ class StateCache:
     # --- writes (event loop only) -----------------------------------------------------------------
     def mark_down(self, cluster: str, exc: BaseException) -> None:
         store = self.stores[cluster]
-        if store.reachable:
-            log.warning("cluster %s unreachable: %s", cluster, exc)
-        store.reachable, store.error = False, str(exc) or exc.__class__.__name__
+        store.reachable, store.error = False, explain(exc)
+        # once per outage, and not at each turn when only some of the requests fail: the same error is quiet for a while
+        kind, now = f"{type(exc).__name__} {getattr(exc, 'status', '')}", time.monotonic()
+        if store.down_logged is None and (store.last_down[0] != kind or now - store.last_down[1] > SAME_ERROR):
+            log.warning("cluster %s unreachable: %s", cluster, store.error, extra={"cluster": cluster})
+            store.down_logged = store.last_down = (kind, now)
+
+    def _mark_up(self, cluster: str) -> None:
+        store = self.stores[cluster]
+        store.reachable, store.error = True, ""
+        if store.down_logged is not None:
+            store.down_logged = None
+            log.info("cluster %s answers again", cluster, extra={"cluster": cluster})
+
+    def _metrics_answer(self, cluster: str, error: str = "") -> None:
+        """metrics-server is optional: said once when it does not answer (but the cluster does), once when it is back."""
+        store = self.stores[cluster]
+        if error and store.reachable and not store.metrics_down:
+            text = "cluster %s: metrics-server unavailable, no current CPU nor memory from it: %s"
+            log.warning(text, cluster, error, extra={"cluster": cluster})
+            store.metrics_down = True
+        elif store.metrics_down and not error:
+            log.info("cluster %s: metrics-server answers again", cluster, extra={"cluster": cluster})
+            store.metrics_down = False
 
     def _replace(self, cluster: str, kind: str, items: list[dict]) -> None:
         store = self.stores[cluster]
         if kind == "Application":
             items = [i for i in items if self.selectors[cluster](i)]
         store.objects[kind] = {_key(i): i for i in items}
+        first = not store.listed
         store.listed_kinds.add(kind)
-        store.reachable, store.error = True, ""
+        self._mark_up(cluster)
         self._rebuild(cluster)
+        if first and store.listed:
+            apps = store.apps.values()
+            off, fixed = sum(a.state == AppState.OFF for a in apps), sum(not a.switchable for a in apps)
+            text = "cluster %s read: %d application(s), %d off, %d without a switch"
+            log.info(text, cluster, len(apps), off, fixed, extra={"cluster": cluster})
 
     def resync(self, cluster: str) -> None:
         """List every kind and the pods again (blocking)."""
@@ -319,13 +352,13 @@ class StateCache:
             store.objects[kind].pop(_key(obj), None)
         else:
             store.objects[kind][_key(obj)] = obj
-        store.reachable, store.error = True, ""
+        self._mark_up(cluster)
         self._rebuild(cluster)
 
     def _set_pods(self, cluster: str, pods: list[dict]) -> None:
         store = self.stores[cluster]
         store.pods = pods
-        store.reachable, store.error = True, ""
+        self._mark_up(cluster)
         self._rebuild(cluster)
 
     def refresh_pods(self, cluster: str) -> None:
@@ -355,6 +388,9 @@ class StateCache:
         for name, app in apps.items():
             if name not in old or _state_tuple(old[name]) != _state_tuple(app):
                 self.hub.publish(self.state_event(app))
+                if app.state == AppState.INTERRUPTED:
+                    text = "%s/%s: the last action was interrupted, stop or start it again"
+                    log.warning(text, cluster, name, extra={"cluster": cluster, "app": name})
         for name in old.keys() - apps.keys():
             self.hub.publish({"type": "removed", "cluster": cluster, "app": name})
 
@@ -421,8 +457,10 @@ class StateCache:
             try:
                 self.stores[cluster].usage = await asyncio.to_thread(source.metrics, self._namespaces(cluster))
             except Exception as exc:  # noqa: BLE001 - metrics-server is optional
-                log.debug("cluster %s: metrics-server unavailable: %s", cluster, exc)
+                self._metrics_answer(cluster, explain(exc))
                 self.stores[cluster].usage = {}
+            else:
+                self._metrics_answer(cluster)
             try:
                 self.stores[cluster].node_metrics = await asyncio.to_thread(source.node_metrics)
             except Exception as exc:  # noqa: BLE001

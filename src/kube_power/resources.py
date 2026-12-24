@@ -166,10 +166,12 @@ class PrometheusClient:
             if not self._error_logged:
                 log.warning(
                     "cluster %s: Prometheus %s unavailable, no used memory nor 7-day peaks: %s",
-                    self.cluster, self.settings.url, exc,
+                    self.cluster, self.settings.url, exc, extra={"cluster": self.cluster},
                 )  # fmt: skip
                 self._error_logged = True
             return None
+        if self._error_logged:
+            log.info("cluster %s: Prometheus answers again", self.cluster, extra={"cluster": self.cluster})
         self._error_logged = False
         return results
 

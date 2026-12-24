@@ -410,7 +410,7 @@ def test_table_actions_start_with_aligned_links():
 def test_every_page_ends_with_the_version():
     c, _ = _client(_settings(), history=FakeHistory())
     with c:
-        for path in ("/cards", "/table", "/nodes", "/history", "/about"):
+        for path in ("/cards", "/table", "/nodes", "/history", "/about", "/administration"):
             page = c.get(f"{path}?cluster=k3s").text
             footer = page[page.index('<footer class="page-footer">') : page.index("</footer>", page.index("page-footer"))]
             assert f"v{__version__}" in footer and 'href="about?cluster=k3s"' in footer, path

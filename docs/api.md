@@ -18,6 +18,7 @@ dates in UTC (`2026-12-21T10:00:00Z`).
 | `POST /api/notifications/test` | Send a test to every [notification target](notifications.md): `name`, `type`, `ok` and `error` of each. Permission `settings`; `409` without a target |
 | `GET /api/events` | Live states, as [Server-Sent Events](#live-events) |
 | `GET /api/history?cluster=…&app=…&user=…` | The last actions (100 by default), newest first: `at`, `cluster`, `app`, `action`, `user`, `result`, `durationS`, `reason` (why a schedule rule gave up, with `result` `skipped`) |
+| `GET /api/logs?level=…&after=…` | The last log lines, oldest first: `seq`, `time`, `level`, `source`, `message`, and `cluster`, `app`, `user`, `exc` when the line has them. From a level up (`INFO`…), after a `seq` already read. Permission `logs` |
 | `GET /api/schedules` | The [schedule rules](schedules.md) that act on an app you see: `name`, `action`, `cron` or `at` (UTC, for a rule that runs once), `until` (empty without an end), `done` (a date that is over), `timezone`, `force`, `paused`, the `apps` (`cluster`, `name`), its `next` three starts, and the `runs`: the next three times with their `action` and `at`, ends included |
 | `GET /healthz` | Liveness |
 | `GET /readyz` | 200 once every cluster had one successful list of its Applications, 503 before |

@@ -59,14 +59,22 @@ def web_config(app: FastAPI, settings: Settings) -> uvicorn.Config:
     return uvicorn.Config(app, port=WEB_PORT, proxy_headers=True, forwarded_allow_ips=trusted, **SERVER)
 
 
-async def serve(settings: Settings, registry: ClusterRegistry | None = None) -> None:
+async def serve(settings: Settings, registry: ClusterRegistry | None = None, logs: logger.LogBuffer | None = None) -> None:
     built = await asyncio.to_thread(build, settings, registry)
+    built.app.state.logs = logs or built.app.state.logs
     log.info(
         "kube-power %s started: %d cluster(s), UI on %d, metrics on %d",
         __version__,
         len(built.cache.clusters()),
         WEB_PORT,
         METRICS_PORT,
+    )
+    log.info(
+        "protected apps: %s; %d schedule rule(s), %d notification target(s), login %s",
+        ", ".join(settings.protected),
+        len(settings.schedules.rules),
+        len(settings.notifications.targets),
+        "on" if settings.auth.enabled else "off",
     )
     web = uvicorn.Server(web_config(built.app, settings))
     metrics = uvicorn.Server(uvicorn.Config(built.metrics, port=METRICS_PORT, **SERVER))
@@ -78,8 +86,8 @@ async def serve(settings: Settings, registry: ClusterRegistry | None = None) -> 
 
 def main() -> None:
     settings = load_settings()
-    logger.setup(settings.logs.level)
-    asyncio.run(serve(settings))
+    logs = logger.setup(settings.logs.level, settings.logs.format)
+    asyncio.run(serve(settings, logs=logs))
 
 
 if __name__ == "__main__":  # pragma: no cover

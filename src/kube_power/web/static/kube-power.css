@@ -22,6 +22,7 @@
   --kp-unk: #5d6675; --kp-unk-soft: #eef0f3;
   --kp-age-aging: #7a6000; --kp-age-aging-soft: #fbf3cc;  /* release age between green and orange */
   --kp-danger: var(--kp-err);
+  --kp-user: #7a3fb0;
   --kp-tree: #8a99b4;
   --kp-tooltip-bg: #18202c; --kp-tooltip-text: #fff;
   --kp-shadow: 0 1px 2px rgba(16, 24, 40, .05);
@@ -64,9 +65,9 @@
   --kp-off: var(--kp-text); --kp-off-line: #d9463a; --kp-off-soft: #f1f2f5; --kp-ok-line: #5fae88; --kp-track: #7b8698; --kp-switch-on: #18794e; --kp-danger-bg: #b42318;
   --kp-topbar-height: 3.5rem; --kp-touch: 44px;
 }
-:root[data-theme="dark"] { --kp-off-line: #e0604f; --kp-off-soft: #121826; --kp-ok-line: #2f7a57; --kp-track: #5f6d86; }
+:root[data-theme="dark"] { --kp-user: #c79bf2; --kp-off-line: #e0604f; --kp-off-soft: #121826; --kp-ok-line: #2f7a57; --kp-track: #5f6d86; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) { --kp-off-line: #e0604f; --kp-off-soft: #121826; --kp-ok-line: #2f7a57; --kp-track: #5f6d86; }
+  :root:not([data-theme]) { --kp-user: #c79bf2; --kp-off-line: #e0604f; --kp-off-soft: #121826; --kp-ok-line: #2f7a57; --kp-track: #5f6d86; }
 }
 
 /* Base elements */
@@ -197,6 +198,45 @@ main:focus { outline: none; }
 .about-grid h2 .badge { min-height: 0; line-height: 1.4; }
 .about-grid dt { color: var(--kp-muted); }
 .about-grid dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Administration: tabs, the configuration value by value */
+.tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: var(--kp-gap); border-bottom: 1px solid var(--kp-line); }
+.tabs a { display: inline-flex; align-items: center; gap: .4rem; min-height: var(--kp-touch); padding: 0 .8rem; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--kp-muted); }
+.tabs a:hover { color: var(--kp-text); }
+.tabs a[aria-current="page"] { border-bottom-color: var(--kp-accent); color: var(--kp-accent); font-weight: 600; }
+.settings { margin-bottom: var(--kp-gap); padding: 1rem 1.25rem; }
+.settings dl { margin: 0; }
+.settings dl > div { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) auto; gap: .15rem 1rem; padding: .4rem .5rem; border-top: 1px solid var(--kp-line); }
+.settings dl > .changed { background: var(--kp-accent-soft); }
+.settings :is(dt, dd) { margin: 0; overflow-wrap: anywhere; }
+.settings dd > span:not(.badge) { display: block; }
+.badge-changed { background: var(--kp-surface); color: var(--kp-accent); }
+.badge-ok { background: var(--kp-ok-soft); color: var(--kp-ok); }
+.badge-err { background: var(--kp-err-soft); color: var(--kp-err); }
+.settings pre { overflow-x: auto; margin: .75rem 0 0; }
+details.settings { background: var(--kp-surface); border: 1px solid var(--kp-line); border-radius: var(--kp-radius-lg); }
+.admin-table td { vertical-align: top; }
+.admin-table td > small { display: block; color: var(--kp-muted); overflow-wrap: anywhere; }
+
+/* Administration: the logs, a colour per level and for what a line is about */
+.log-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .5rem; margin-bottom: .75rem; }
+.log-bar [aria-pressed="true"] { background: var(--kp-accent-soft); }
+.logs { height: max(20rem, calc(100dvh - 19.5rem)); margin-bottom: .75rem; overflow-y: auto; border: 1px solid var(--kp-line); border-radius: var(--kp-radius-lg); background: var(--kp-surface); font-family: var(--kp-mono); font-size: .8rem; }
+.log { display: grid; grid-template-columns: 10.5rem 5.5rem 6.5rem minmax(0, 1fr); gap: 0 .75rem; padding: .2rem .75rem; border-left: 3px solid transparent; }
+.log[hidden] { display: none; }
+.log:hover { background: var(--kp-hover); }
+.log time, .log-source { color: var(--kp-muted); overflow-wrap: anywhere; }
+.log-level { font-weight: 700; color: var(--kp-accent); }
+.log-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-text pre { overflow-x: auto; margin: .25rem 0; }
+.log-debug :is(.log-level, .log-text) { color: var(--kp-muted); }
+.log-warning { border-left-color: var(--kp-warn); background: var(--kp-warn-soft); }
+.log-warning .log-level { color: var(--kp-warn); }
+:is(.log-error, .log-critical) { border-left-color: var(--kp-err); background: var(--kp-err-soft); }
+:is(.log-error, .log-critical) .log-level, .log-text .log-err { color: var(--kp-err); }
+.log-text .log-app { color: var(--kp-accent); }
+.log-text .log-user { color: var(--kp-user); }
+.log-text .log-ok { color: var(--kp-ok); }
 
 /* Schedules: the week of each app, the agenda, the rules. The chosen view is on .plan. */
 .plan { display: grid; gap: var(--kp-gap); align-items: start; margin-bottom: 1rem; }
@@ -494,6 +534,11 @@ button.block:hover { filter: none; }
   .view-link { flex-direction: column; justify-content: center; gap: .1rem; flex: 1; min-height: 52px; font-size: .75rem; }
   .topbar-end { margin-left: auto; }
   .page-footer { margin-bottom: calc(var(--kp-tabbar-height) + env(safe-area-inset-bottom)); }
+  .settings dl > div { grid-template-columns: minmax(0, 1fr); }
+  .log-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .log-bar input { grid-column: 1 / -1; }
+  .log { grid-template-columns: auto auto minmax(0, 1fr); padding: .4rem .6rem; }
+  .log-text { grid-column: 1 / -1; }
   .about-hero { flex-wrap: wrap; }
   .about-hero .badge-version { margin-left: 0; }
   .toolbar .filters, .toolbar .seg, .filters input[type="search"] { width: 100%; }

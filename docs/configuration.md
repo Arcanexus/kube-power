@@ -5,11 +5,12 @@ with `KUBE_POWER_CONFIG`); with the Helm chart, this file is rendered from `.Val
 kube-tower's: keys are camelCase, unknown keys are rejected at startup so typos are caught early, and
 durations accept `30s`, `5m`, `6h`, `1d` or seconds. The `clusters` and `auth` sections are the same as
 kube-tower's, so they can be copied from one to the other (except `auth.summaryPublic`, which is refused: `/api/summary`
-needs a login like the rest of the API).
+needs a login like the rest of the API). The [Administration page](ui-administration.md) shows the configuration in use.
 
 ```yaml
 logs:
-  level: INFO                  # DEBUG, INFO, WARNING, ERROR (or $KUBE_POWER_LOG_LEVEL); lines are JSON
+  level: INFO                  # DEBUG, INFO, WARNING, ERROR (or $KUBE_POWER_LOG_LEVEL)
+  format: json                 # json: one object per line, for log tools; text: in colour, for kubectl logs
 protected: []                  # Applications that never get a switch, added to argocd and kube-power
 protectedNamespaces: []        # apps with a resource in these namespaces get no switch; Argo CD's
                                # namespaces (clusters.argocd) and kube-power's own are always added

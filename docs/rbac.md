@@ -14,8 +14,8 @@ Everything that changes something needs one:
 | --- | --- |
 | `power` | turn an app off and on, retry an interrupted action (`POST /api/clusters/{cluster}/apps/{app}/stop` and `/start`) |
 | `profiles` | reserved for the profiles of a later version (named groups of apps) |
-| `logs` | the logs (`/api/logs`) |
-| `settings` | the settings; the notification targets on the About page, and their test |
+| `logs` | the Logs tab of the [Administration page](ui-administration.md#logs) and `/api/logs` |
+| `settings` | the [Administration page](ui-administration.md); the notification targets on the About page, and their test |
 
 Any other request that changes something needs every permission (`admin`).
 

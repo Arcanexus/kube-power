@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% from "_macros.html" import icon %}{% set title = t("page.administration") %}
+{% macro status(ok, text) %}<span class="badge badge-{{ "ok" if ok else "err" }}">{{ icon("ok" if ok else "error") }}{{ text }}</span>{% endmacro %}
+{% block content %}
+<h1>{{ t("page.administration") }}</h1>
+<nav class="tabs" aria-label="{{ t("page.administration") }}">
+  {% for key, ico in tabs.items() %}
+  <a href="administration?tab={{ key }}{% if cluster %}&amp;cluster={{ cluster | urlencode }}{% endif %}" {% if key == tab %}aria-current="page"{% endif %}>{{ icon(ico) }}{{ t("admin.tab.%s" % key) }}</a>
+  {% endfor %}
+</nav>
+{% if tab == "settings" %}
+<p class="notice">{{ icon("shield") }} {{ t("admin.readonly") }}</p>
+{% for name, rows in sections %}
+<article class="settings" aria-labelledby="settings-{{ name }}">
+  <h2 id="settings-{{ name }}">{{ t("admin.section.%s" % name) }}{% set changed = rows | selectattr(2) | list | length %}{% if changed %} <small>{{ tn("admin.changed", changed) }}</small>{% endif %}</h2>
+  <dl>
+    {% for key, lines, changed in rows %}
+    <div {% if changed %}class="changed"{% endif %}><dt><code>{{ key }}</code></dt>
+      <dd>{% for line in lines %}<span>{{ line }}</span>{% else %}<span class="hint">–</span>{% endfor %}</dd>{% if changed %}<dd><span class="badge badge-changed">{{ t("admin.is_changed") }}</span></dd>{% endif %}</div>
+    {% endfor %}
+  </dl>
+</article>
+{% endfor %}
+<details class="settings">
+  <summary>{{ t("admin.yaml") }}</summary>
+  <pre tabindex="0"><code>{{ settings_yaml }}</code></pre>
+</details>
+{% elif tab == "clusters" %}
+{% if clusters %}
+<div class="table-wrap">
+<table class="admin-table">
+  <thead><tr><th scope="col">{{ t("table.cluster") }}</th><th scope="col">{{ t("admin.state") }}</th><th scope="col">Kubernetes</th><th scope="col" class="num">{{ t("about.apps") }}</th><th scope="col">Argo CD</th><th scope="col">Prometheus</th></tr></thead>
+  <tbody>
+  {% for c in clusters %}
+    <tr><td><strong>{{ c.name }}</strong><small><code>{{ c.server or "–" }}</code> {{ t("admin.source.%s" % c.source) }}</small></td>
+      <td>{{ status(c.reachable, t("admin.reachable" if c.reachable else "admin.unreachable")) }}{% if c.error %}<small>{{ c.error }}</small>{% endif %}</td>
+      <td>{{ c.version or "–" }}</td><td class="num">{{ c.apps }}</td>
+      <td>{% if c.argocd %}<a href="{{ c.argocd }}" target="_blank" rel="noopener">{{ c.argocd }}</a>{% else %}<span class="hint">–</span>{% endif %}</td>
+      <td>{% if c.prometheus %}<code>{{ c.prometheus }}</code>{% else %}<span class="hint">–</span>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="empty">{{ t("admin.no_cluster") }}</p>{% endif %}
+{% elif tab == "logs" %}
+<div class="log-bar">
+  <input type="search" data-log-search placeholder="{{ t("admin.logs.search") }}" aria-label="{{ t("admin.logs.search") }}">
+  <select data-log-level aria-label="{{ t("admin.logs.level") }}">{% for level in levels %}<option {% if level == "INFO" %}selected{% endif %}>{{ level }}</option>{% endfor %}</select>
+  <button type="button" class="outline" data-log-pause aria-pressed="false">{{ icon("pause") }}{{ t("admin.logs.pause") }}</button>
+</div>
+<div class="logs" data-logs data-kept="{{ kept }}" tabindex="0" role="log" aria-live="off" aria-label="{{ t("admin.tab.logs") }}">
+{% include "_log_lines.html" %}
+</div>
+<p class="hint" data-log-none hidden>{{ t("admin.logs.none") }}</p>
+<p class="hint">{{ t("admin.logs.what", n=kept) }} <code>logs.level</code></p>
+{% else %}
+<p>{{ t("admin.api_what") }} <a href="api/docs">{{ t("about.api_link") }}</a></p>
+<h2>{{ t("admin.keys") }}</h2>
+{% if api_keys %}
+<div class="table-wrap">
+<table class="admin-table">
+  <thead><tr><th scope="col">{{ t("admin.key") }}</th><th scope="col">{{ t("admin.role") }}</th><th scope="col">{{ t("admin.expires") }}</th><th scope="col">{{ t("admin.state") }}</th></tr></thead>
+  <tbody>
+  {% for key, state in api_keys %}
+    <tr><td><strong>{{ key.name }}</strong></td><td>{{ key.role }}</td><td>{{ key.expires or t("admin.never") }}</td><td>{{ status(state == "ok", t("admin.key_%s" % state)) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="hint">{{ t("admin.no_key" if login_enabled else "admin.login_off") }} <a href="https://github.com/Arcanexus/kube-power/wiki/Authentication" target="_blank" rel="noopener">{{ t("about.docs") }}</a></p>{% endif %}
+{% endif %}
+{% endblock %}
