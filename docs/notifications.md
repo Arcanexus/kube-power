@@ -62,6 +62,56 @@ minute later. If the Secret is missing, kube-power runs, and its logs say that t
 **On the public ntfy.sh, anyone who knows a topic can read it**, and the messages name your apps, pods and clusters: choose a name that
 cannot be guessed, or a topic with access control and a token.
 
+## ntfy of the chart
+
+The chart can deploy an [ntfy](https://ntfy.sh) server of your own, off by default. The messages then stay on your cluster, behind users and
+passwords. kube-power writes to it through its Service: it is a target named `ntfy`, with nothing to add to `notifications.targets`.
+
+```yaml
+ntfy:
+  enabled: true
+  url: https://ntfy.example.com        # for your phone and your browser: a host name of its own, without a path
+  existingSecret: kube-power-ntfy
+  config:                              # keys of server.yml, see the documentation of ntfy
+    auth-access:
+      - "kube-power:kube-power:wo"     # user kube-power, topic kube-power: write only
+      - "alex:kube-power:ro"           # user alex, the same topic: read only
+  ingress:
+    enabled: true
+    className: traefik
+```
+
+Nobody reads or writes without an account (`auth-default-access: deny-all`). The accounts are in the Secret, with three keys:
+
+| Key | Value |
+| --- | --- |
+| `users` | `<name>:<hash of the password>:<user or admin>`, separated by commas |
+| `tokens` | `kube-power:<token>` |
+| `token` | The same token alone: kube-power sends it |
+
+```sh
+docker run --rm -it binwiederhier/ntfy:v2.39.0 user hash        # once for each user: asks for the password, prints its hash
+docker run --rm binwiederhier/ntfy:v2.39.0 token generate       # tk_…
+
+kubectl -n kube-power create secret generic kube-power-ntfy \
+  --from-literal=users='kube-power:$2a$10$…:user,alex:$2a$10$…:user' \
+  --from-literal=tokens='kube-power:tk_…' --from-literal=token='tk_…'
+```
+
+ntfy reads the Secret when it starts: after a change, restart it (`kubectl -n kube-power rollout restart deployment kube-power-ntfy`, the name
+of the Deployment being `<release>-ntfy`). In the app of the phone, add the topic `kube-power` with **Use another server**, the address of
+`ntfy.url`, then the name and the password.
+
+- **It is down when the cluster is**, and says nothing then. A target outside the cluster next to it, or an uptime monitor elsewhere, covers that.
+- **iPhone**: Apple only lets ntfy.sh wake the app. Without `config.upstream-base-url: https://ntfy.sh`, the messages can come hours late. With it,
+  ntfy.sh learns that there is a message, never what it says.
+- **Storage**: ntfy keeps the messages for 12 hours, for the phones that were offline. They are lost when the pod is replaced, unless
+  `ntfy.existingClaim` names a PVC. The chart creates none. Use block or local storage: SQLite does not work well on NFS.
+- Without `existingSecret`, `config.auth-default-access: read-write` opens the server to whoever reaches it. Then choose an `ntfy.topic` that
+  cannot be guessed.
+- The Helm chart named in the documentation of ntfy is made by a third party. This one uses the official image, with the same restrictions as
+  the kube-power pod: not root, read-only root filesystem.
+
 ## Try it
 
 The **About** page lists the targets with the result of the last message since the start, and its **Send a test** button sends one to each at

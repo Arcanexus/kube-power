@@ -118,7 +118,7 @@ spec:
               readOnly: true
             {{- end }}
             {{- end }}
-            {{- range $i, $t := (.Values.notifications).targets }}
+            {{- range $i, $t := include "kube-power.notificationTargets" . | fromJsonArray }}
             {{- if $t.existingSecret }}
             - name: notification-{{ $i }}
               mountPath: /etc/kube-power/notifications/{{ $i }}
@@ -160,7 +160,7 @@ spec:
             secretName: {{ $c.prometheus.existingSecret }}
         {{- end }}
         {{- end }}
-        {{- range $i, $t := (.Values.notifications).targets }}
+        {{- range $i, $t := include "kube-power.notificationTargets" . | fromJsonArray }}
         {{- if $t.existingSecret }}
         # optional: a missing Secret must not keep kube-power from starting, only its messages from leaving
         - name: notification-{{ $i }}

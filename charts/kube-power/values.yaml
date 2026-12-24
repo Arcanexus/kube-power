@@ -113,6 +113,36 @@ notifications:
   #    type: webhook                         # POST of the problems in JSON
   #    url: https://n8n.example.com/webhook/kube-power   # or urlKey, and tokenKey for a Bearer token
 
+# Optional ntfy server of your own, deployed next to kube-power and added to the targets above as "ntfy"
+# (see docs/notifications.md#ntfy-of-the-chart). It is down when the cluster is.
+ntfy:
+  enabled: false
+  url: ""                       # address for the phones and the browsers, https://ntfy.example.com: its own host name, no path
+  topic: kube-power             # where kube-power writes
+  existingSecret: ""            # keys users, tokens (as in auth-users and auth-tokens of ntfy) and token (the one of kube-power)
+  config: {}                    # more keys of server.yml
+  #  auth-access: ["kube-power:kube-power:wo", "alex:kube-power:ro"]
+  #  upstream-base-url: https://ntfy.sh    # messages at once on iPhones: ntfy.sh then sees that there is one, not what it says
+  existingClaim: ""             # PVC of the messages of the last 12 hours; empty: lost when the pod is replaced
+  image:
+    repository: docker.io/binwiederhier/ntfy
+    tag: v2.39.0
+    pullPolicy: IfNotPresent
+  ingress:
+    enabled: false              # for the host of ntfy.url
+    className: ""
+    annotations: {}
+    tls: []
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
 auth:
   enabled: true
   # Built-in `admin` account (admin role): its password is the key admin.password of the auth Secret.

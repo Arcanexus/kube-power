@@ -21,7 +21,8 @@ kube-power can make apps unavailable: who may use it, and what it can touch, mat
   `Origin`); sessions are signed cookies, `HttpOnly`, `SameSite=Lax`, `Secure` behind HTTPS.
 - `X-Forwarded-Proto` and `X-Forwarded-For` are followed from the [trusted proxies](configuration.md#trusted-proxies) only.
 - The [notifications](notifications.md) leave the cluster with the names of apps, pods and clusters. The URLs and the tokens of their targets are
-  read from mounted Secrets and never written in the logs, the API or the ConfigMap.
+  read from mounted Secrets and never written in the logs, the API or the ConfigMap. With the [ntfy of the chart](notifications.md#ntfy-of-the-chart), they stay on the
+  cluster and need an account to be read.
 - Every action is in the history with the user, as an Event on the Application and in the logs.
 
 ## The pod

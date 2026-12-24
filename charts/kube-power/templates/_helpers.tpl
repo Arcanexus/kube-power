@@ -72,3 +72,21 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $url := required "dex.enabled needs auth.url: the URL users open kube-power with" .Values.auth.url }}
 {{- printf "%s/api/dex" (trimSuffix "/" $url) }}
 {{- end }}
+
+{{- define "kube-power.ntfySelectorLabels" -}}
+app.kubernetes.io/name: {{ include "kube-power.name" . }}-ntfy
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{- /* notifications.targets, then the ntfy of the chart, reached by its Service. */ -}}
+{{- define "kube-power.notificationTargets" -}}
+{{- $targets := (.Values.notifications).targets | default list }}
+{{- if (.Values.ntfy).enabled }}
+{{- $target := dict "name" "ntfy" "type" "ntfy" "url" (printf "http://%s-ntfy" (include "kube-power.fullname" .)) "topic" (.Values.ntfy.topic | default "kube-power") }}
+{{- with .Values.ntfy.existingSecret }}
+{{- $target = merge $target (dict "existingSecret" . "tokenKey" "token") }}
+{{- end }}
+{{- $targets = append $targets $target }}
+{{- end }}
+{{- toJson $targets }}
+{{- end }}

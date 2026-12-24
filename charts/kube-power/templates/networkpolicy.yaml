@@ -49,6 +49,16 @@ spec:
         - port: 5556
           protocol: TCP
     {{- end }}
+    {{- if (.Values.ntfy).enabled }}
+    # The ntfy of the chart
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "kube-power.ntfySelectorLabels" . | nindent 14 }}
+      ports:
+        - port: 8080
+          protocol: TCP
+    {{- end }}
     {{- with .Values.networkPolicy.egress.extra }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

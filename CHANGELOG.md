@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-23
+## [1.1.0] - 2026-12-24
 
 Notifications when something fails, and schedule rules that have an end, run once and combine. The configurations of 1.0.x keep working without a
 change.
@@ -25,6 +25,8 @@ change.
 - **Notifications**: a message on ntfy, Discord, Telegram or a webhook when a stop or a start fails, or when a schedule rule gives up on an app or a
   cluster. `notifications.targets` in the values, the secrets in existing Secrets ([notifications](docs/notifications.md)). New metric
   `kube_power_notifications_total`. The About page shows the last result of each target and sends a test (`POST /api/notifications/test`).
+- Optional **ntfy server in the chart** (`ntfy.enabled`, off by default): the notifications stay on your cluster, behind accounts kept in a Secret,
+  and kube-power writes to it without anything in `notifications.targets` ([notifications](docs/notifications.md#ntfy-of-the-chart)).
 
 ### Security
 

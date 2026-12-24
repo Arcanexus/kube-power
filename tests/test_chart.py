@@ -204,6 +204,96 @@ def test_chart_refuses_a_secret_in_the_values(tmp_path, target):
         render(tmp_path, {"notifications": {"targets": [target]}})
 
 
+NTFY = {
+    "enabled": True,
+    "url": "https://ntfy.example.com",
+    "existingSecret": "kp-ntfy",
+    "ingress": {"enabled": True, "className": "traefik", "annotations": {"a": "b"}, "tls": [{"secretName": "t"}]},
+    "config": {"auth-access": ["kube-power:kube-power:wo", "alex:kube-power:ro"]},
+}
+
+
+@needs_helm
+def test_chart_has_no_ntfy_by_default(tmp_path):
+    docs = render(tmp_path, {})
+    assert not [name for _, name in docs if "ntfy" in name]
+    render(tmp_path, {"ntfy": None})  # helm upgrade --reuse-values from 1.0.x has no such key
+
+
+@needs_helm
+def test_chart_ntfy_server(tmp_path):
+    docs = render(tmp_path, {**FULL, "ntfy": NTFY})
+    config = yaml.safe_load(docs[("ConfigMap", "kp-kube-power-ntfy")]["data"]["server.yml"])
+    assert config["base-url"] == "https://ntfy.example.com" and config["behind-proxy"] is True
+    assert config["auth-default-access"] == "deny-all" and config["auth-access"] == NTFY["config"]["auth-access"]
+    deployment = docs[("Deployment", "kp-kube-power-ntfy")]["spec"]
+    assert (deployment["replicas"], deployment["strategy"]) == (1, {"type": "Recreate"})
+    spec = deployment["template"]["spec"]
+    container = spec["containers"][0]
+    assert spec["automountServiceAccountToken"] is False and spec["securityContext"]["runAsNonRoot"] is True
+    assert container["securityContext"]["readOnlyRootFilesystem"] is True
+    env = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in container["env"]}
+    assert env == {
+        "NTFY_AUTH_USERS": {"name": "kp-ntfy", "key": "users"},
+        "NTFY_AUTH_TOKENS": {"name": "kp-ntfy", "key": "tokens"},
+    }
+    assert {"name": "data", "emptyDir": {}} in spec["volumes"]
+    # its Service selects its pods only, and kube-power's does not select them
+    service = docs[("Service", "kp-kube-power-ntfy")]["spec"]
+    assert service["selector"] == deployment["template"]["metadata"]["labels"]
+    assert docs[("Service", "kp-kube-power")]["spec"]["selector"].items() - service["selector"].items()
+    rule = docs[("Ingress", "kp-kube-power-ntfy")]["spec"]
+    assert rule["rules"][0]["host"] == "ntfy.example.com" and rule["ingressClassName"] == "traefik"
+    egress = docs[("NetworkPolicy", "kp-kube-power")]["spec"]["egress"]
+    to_ntfy = [r for r in egress if r.get("to") == [{"podSelector": {"matchLabels": service["selector"]}}]]
+    assert to_ntfy[0]["ports"] == [{"port": 8080, "protocol": "TCP"}]
+
+
+@needs_helm
+def test_chart_ntfy_is_a_target_of_the_notifications(tmp_path):
+    docs = render(tmp_path, {**FULL, "ntfy": NTFY, "notifications": {"language": "fr", "targets": TARGETS}})
+    path = tmp_path / "config.yaml"
+    path.write_text(docs[("ConfigMap", "kp-kube-power")]["data"]["config.yaml"])
+    settings = load_settings(str(path)).notifications
+    target = settings.targets[-1]
+    assert len(settings.targets) == 5 and settings.language == "fr"
+    assert settings.targets[2].chat_id == "-1001234567890"
+    assert (target.name, target.type, target.url) == ("ntfy", "ntfy", "http://kp-kube-power-ntfy")
+    assert (target.topic, target.token_file) == ("kube-power", "/etc/kube-power/notifications/4/token")
+    volumes = {v["name"]: v.get("secret") for v in pod_spec(docs)["volumes"]}
+    assert volumes["notification-4"] == {"secretName": "kp-ntfy", "optional": True}
+
+
+@needs_helm
+def test_chart_ntfy_storage_and_open_access(tmp_path):
+    values = {**NTFY, "existingClaim": "ntfy-data", "existingSecret": "", "config": {"auth-default-access": "read-write"}}
+    docs = render(tmp_path, {"ntfy": values})
+    spec = docs[("Deployment", "kp-kube-power-ntfy")]["spec"]["template"]["spec"]
+    assert {"name": "data", "persistentVolumeClaim": {"claimName": "ntfy-data"}} in spec["volumes"]
+    assert "env" not in spec["containers"][0]
+    config = yaml.safe_load(docs[("ConfigMap", "kp-kube-power")]["data"]["config.yaml"])
+    assert "tokenFile" not in config["notifications"]["targets"][0]
+    assert not [k for k, _ in docs if k == "PersistentVolumeClaim"]
+
+
+@needs_helm
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"url": ""}, "ntfy.url"),
+        ({"url": "https://example.com/ntfy"}, "ntfy.url"),
+        ({"url": "ntfy.example.com"}, "ntfy.url"),
+        ({"existingSecret": ""}, "ntfy.existingSecret"),
+        ({"config": {"auth-users": ["alex:hash:admin"]}}, "auth-users"),
+        ({"config": {"auth-tokens": ["alex:tk_x"]}}, "auth-tokens"),
+    ],
+)
+def test_chart_refuses_a_wrong_ntfy(tmp_path, change, message):
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        render(tmp_path, {"ntfy": {**NTFY, **change}})
+    assert message in error.value.stderr
+
+
 def test_one_version_everywhere():
     chart = yaml.safe_load((CHART / "Chart.yaml").read_text())
     pyproject = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M)[1]
