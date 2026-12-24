@@ -2,7 +2,8 @@ name: Docker Build
 
 # Adapted from kube-tower's docker-publish.yml.
 # Builds the image on every PR (without pushing) and publishes it to ghcr.io
-# for the main branch and for semver tags (v1.2.3).
+# for the main branch and for semver tags (v1.2.3). The SBOM of the published image (SPDX) is an artifact of
+# the run and, for a tag, a file of the GitHub Release.
 on:
   push:
     branches: ["main"]
@@ -27,6 +28,8 @@ jobs:
       contents: read
       packages: write
       id-token: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
 
     steps:
       - name: Checkout repository
@@ -69,6 +72,7 @@ jobs:
             latest=auto
 
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -80,3 +84,53 @@ jobs:
           build-args: VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  sbom:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write   # the file goes in the GitHub Release
+      packages: read
+
+    steps:
+      - name: Log into registry ${{ env.REGISTRY }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the image and the file
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          echo "IMAGE=${REGISTRY}/${IMAGE_NAME,,}@${DIGEST}" >> "$GITHUB_ENV"
+          echo "SBOM=kube-power-${GITHUB_REF_NAME//\//-}.spdx.json" >> "$GITHUB_ENV"
+
+      # By digest: the image that was just pushed, whatever happens to its tags
+      - name: List the packages of the image
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}
+          format: spdx-json
+          output-file: ${{ env.SBOM }}
+          artifact-name: ${{ env.SBOM }}
+          upload-release-assets: false
+
+      - name: Attach the SBOM to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # The Release workflow, started by the same tag, creates the release: wait for it (5 minutes at most)
+          for _ in $(seq 30); do
+            if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+              gh release upload "$GITHUB_REF_NAME" "$SBOM" --clobber
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::no GitHub Release for $GITHUB_REF_NAME: the SBOM is in the artifacts of this run"
+          exit 1

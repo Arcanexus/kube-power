@@ -60,4 +60,4 @@ merge to main (`.github/workflows/wiki.yml`); a new page must be added to its `P
 One version for the app, the image and the chart: `pyproject.toml` `version` = `Chart.yaml` `version` =
 `appVersion`. Rename `[Unreleased]` in `CHANGELOG.md` to `[X.Y.Z] - <date>`, then tag `vX.Y.Z` on main (or
 `vX.Y.Z-rc.N`): the image, the chart and the GitHub Release are published from the tag, and
-`.github/scripts/release.py` refuses a tag that does not match.
+`.github/scripts/release.py` refuses a tag that does not match. The SBOM of the image joins the release a few minutes later.
