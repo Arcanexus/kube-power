@@ -45,9 +45,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src
 
-# uvicorn trusts X-Forwarded-Proto/For from the ingress controller (TLS terminated upstream)
-ENV FORWARDED_ALLOW_IPS=*
-
 # Unprivileged user, matches runAsUser in the Helm chart. pip is not used at run time: removed with
 # the packages it vendors (setuptools, msgpack, urllib3...), which image scanners report with their CVEs.
 RUN adduser -D -H -u 65532 -s /sbin/nologin kube-power \

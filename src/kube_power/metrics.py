@@ -63,13 +63,17 @@ def metrics_app(settings: Settings, cache: StateCache, auth: Authenticator | Non
     registry = CollectorRegistry()
     registry.register(MetricsCollector(cache))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    from kube_power.web.login import TOO_MANY, basic_user  # here: the web modules import this one
+
     protected = settings.auth.enabled and not settings.auth.metrics_public
 
     @app.get("/metrics")
     async def metrics(request: Request) -> Response:
         if protected:
-            header = request.headers.get("authorization", "")
-            if auth is None or not header or auth.from_basic(header) is None:
+            user, blocked = await basic_user(request, auth) if auth else (None, False)
+            if blocked:
+                return Response(TOO_MANY + "\n", 429)
+            if user is None:
                 return Response("login required\n", 401, {"WWW-Authenticate": 'Basic realm="kube-power"'})
         body = generate_latest(registry) + generate_latest(REGISTRY)
         return Response(body, media_type=CONTENT_TYPE_LATEST)

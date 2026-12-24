@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <script>try { const theme = localStorage.getItem("kp-theme"); if (theme) document.documentElement.dataset.theme = theme; } catch (e) {}</script>
-  <title>kube-power · {{ t("login.title") | lower }}</title>
   {% set up = "../" if request.url.path.startswith("/auth/") else "" %}
+  <script src="{{ up }}{{ asset("theme.js") }}"></script>
+  <title>kube-power · {{ t("login.title") | lower }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ up }}{{ asset("favicon.svg") }}">
   <link rel="stylesheet" href="{{ up }}{{ asset("kube-power.css") }}">
 </head>

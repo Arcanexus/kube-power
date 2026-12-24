@@ -151,6 +151,7 @@
   "login.help_html": "Le mot de passe du compte <code>admin</code> est dans la clé <code>admin.password</code> du Secret <code>kube-power-auth</code>, voir la <a href=\"https://github.com/Arcanexus/kube-power/wiki/Authentication\" target=\"_blank\" rel=\"noopener\">documentation</a>.",
   "login.not_ready": "kube-power crée son Secret d'authentification : réessayez dans une minute.",
   "login.wrong": "Nom d'utilisateur ou mot de passe incorrect.",
+  "login.blocked": "Trop d'échecs de connexion depuis cette adresse : réessayez dans 5 minutes.",
   "login.sso_down": "Authentification unique indisponible : {error}",
   "login.sso_failed": "Échec de l'authentification unique : {error}",
   "js.live": "en direct",

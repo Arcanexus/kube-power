@@ -19,6 +19,10 @@ kube-power can make apps unavailable: who may use it, and what it can touch, mat
   events ([roles](rbac.md)).
 - Requests that change something are refused when they come from another site (`Sec-Fetch-Site`, else
   `Origin`); sessions are signed cookies, `HttpOnly`, `SameSite=Lax`, `Secure` behind HTTPS.
+- Ten failed logins from an address (login page or Basic auth) and it has to wait 5 minutes; each one takes a second and is in the logs. Open
+  sessions, the SSO and the API keys go on.
+- The pages run no script but those of kube-power (`Content-Security-Policy`) and cannot be shown in a frame of another page. The only file
+  from elsewhere is Swagger UI on `/api/docs`, in one version that the browser checks by its hash.
 - `X-Forwarded-Proto` and `X-Forwarded-For` are followed from the [trusted proxies](configuration.md#trusted-proxies) only.
 - The [notifications](notifications.md) leave the cluster with the names of apps, pods and clusters. The URLs and the tokens of their targets are
   read from mounted Secrets and never written in the logs, the API, the pages or the ConfigMap. With the [ntfy of the chart](notifications.md#ntfy-of-the-chart), they stay on the
@@ -32,6 +36,10 @@ Non-root (65532), read-only root filesystem with only an emptyDir `/tmp`, no cap
 seccomp. With `networkPolicy.enabled`, only the ingress controller's namespace reaches the web port, only
 Prometheus's namespace reaches the metrics port (9090, never on the ingress), and the pod may only reach
 DNS and the ports of `networkPolicy.egress`.
+
+The ServiceAccount may patch every Deployment, StatefulSet, CronJob and Application of the cluster: Kubernetes cannot limit a patch to the
+replicas. Whoever gets its token, or may run commands in the pod, is close to an administrator of the cluster: keep the namespace of
+kube-power for its administrators, and turn `networkPolicy.enabled` on.
 
 ## SBOM
 

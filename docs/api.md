@@ -1,7 +1,7 @@
 # API
 
 Everything the pages show is also available as JSON, for scripts and home dashboards. The interactive
-OpenAPI documentation is served by kube-power itself on `/api/docs`. CPU is in cores, memory in bytes,
+OpenAPI documentation is served by kube-power itself on `/api/docs` (the browser needs to reach `cdn.jsdelivr.net` for Swagger UI). CPU is in cores, memory in bytes,
 dates in UTC (`2026-12-21T10:00:00Z`).
 
 ## Endpoints
