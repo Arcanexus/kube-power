@@ -345,5 +345,12 @@
   "admin.key_missing": "key missing",
   "admin.key_format": "wrong format",
   "admin.no_key": "No API key: add some in auth.apiKeys.",
-  "admin.login_off": "The login is off: the API answers without a key."
+  "admin.login_off": "The login is off: the API answers without a key.",
+  "admin.tab.logs": "Logs",
+  "admin.logs.search": "Search in the logs",
+  "admin.logs.level": "Lowest level",
+  "admin.logs.pause": "Pause",
+  "admin.logs.exc": "Details of the error",
+  "admin.logs.none": "No line matches.",
+  "admin.logs.what": "The last {n} lines since the start, live. The lowest level written is set by"
 }

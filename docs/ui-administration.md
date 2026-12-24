@@ -1,7 +1,7 @@
 # Administration page
 
-In the user menu, for the roles with the `settings` [permission](rbac.md) (`admin` has it): what this kube-power is configured with. The page
-only shows: the configuration is changed in the values of the chart, see [configuration](configuration.md).
+In the user menu: what this kube-power is configured with, and its logs. The Settings, Clusters and API tabs need the `settings`
+[permission](rbac.md), the Logs tab needs `logs`; `admin` has both. The page only shows: the configuration is changed in the values of the chart, see [configuration](configuration.md).
 
 ## Settings
 
@@ -32,3 +32,24 @@ or used is listed with the reason. See [clusters](clusters.md).
 
 The link to the [API](api.md) reference and, with the login on, the keys of `auth.apiKeys`: name, role, expiration, and whether each one is
 **valid**, **expired**, in the **wrong format** or its **key missing**, never the key itself. See [authentication](authentication.md).
+
+## Logs
+
+![Logs](images/administration-logs.png)
+
+The last 2000 lines since kube-power started, live, in the time zone of the browser. A colour for each level, warnings and errors on a coloured
+line, and in the text the apps and clusters, the users and the result of an action each have theirs. An error opens on its details.
+
+Search as you type, choose the lowest level, or pause to read; the list stays where it is while you are not at its end.
+
+| Level | What is written |
+| --- | --- |
+| `ERROR` | what kube-power could not do and did not expect, with the details |
+| `WARNING` | a stop or a start that failed, was refused or was interrupted, a rule that gives up, a notification not sent, a cluster, a Prometheus or a metrics-server that does not answer (once, not at each try), a refused login or request |
+| `INFO` | the start and what is configured, the apps read on each cluster, each stop and start (who asked, the result, how long), the rules when they are due, the notifications sent, who logs in, what answers again |
+| `DEBUG` | each step of a stop or a start, each request that changes something |
+
+`logs.level` says from which level the lines are written, `INFO` by default: with `DEBUG`, the tab offers it too. The same lines are in
+`kubectl logs`, as JSON, or in colour with `logs.format: text` ([configuration](configuration.md)), and in the [API](api.md) (`GET /api/logs`).
+
+A role limited to some clusters only gets the lines about one of them. No line has a password, a token or the URL of a notification target.

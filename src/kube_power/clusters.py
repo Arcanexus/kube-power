@@ -398,10 +398,21 @@ class ClusterRegistry:
             statuses.append(status)
             if status.reachable:
                 log.info(
-                    "cluster %s (%s, %s): reachable, Kubernetes %s", cluster.name, cluster.source, cluster.server, status.version
+                    "cluster %s (%s, %s): reachable, Kubernetes %s",
+                    cluster.name,
+                    cluster.source,
+                    cluster.server,
+                    status.version,
+                    extra={"cluster": cluster.name},
                 )
             else:
-                log.warning("cluster %s (%s) skipped: %s", cluster.name, cluster.source, status.message)
+                log.warning(
+                    "cluster %s (%s) does not answer: %s",
+                    cluster.name,
+                    cluster.source,
+                    status.message,
+                    extra={"cluster": cluster.name},
+                )
         for cluster in clusters:
             override = self.settings.for_cluster(cluster.name)
             cluster.argocd, cluster.prometheus = override.argocd, override.prometheus

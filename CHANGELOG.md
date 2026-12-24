@@ -11,6 +11,21 @@ All notable changes to this project are documented here. The format follows
 - **Administration** page, in the user menu: the configuration in use with what differs from the defaults, also as YAML, every declared cluster
   and the state of the API keys. Read only, never a secret, for the roles with the `settings` permission
   ([Administration page](docs/ui-administration.md)).
+- Its **Logs** tab: the last 2000 lines, live and in colour, with a search, a level and a pause, for the roles with the `logs` permission. Also
+  `GET /api/logs`.
+- `logs.format: text`: coloured lines for `kubectl logs`. The setting existed and did nothing; `json` stays the default. An unknown format or
+  level now stops kube-power at startup.
+
+### Changed
+
+- The logs say more of what matters: who asked for each stop and start and how long it took, a stop or a start refused or interrupted, the apps
+  read on each cluster, a cluster, a Prometheus or a metrics-server that no longer answers and that is back, the notifications sent. And less of
+  the rest: one line for an action that failed (a warning with the reason), one line per outage, the errors of Kubernetes without their headers,
+  no line of the web server.
+
+### Security
+
+- The user and the password written in a URL (the one of Prometheus) are masked in the logs.
 
 ## [1.1.0] - 2026-12-24
 

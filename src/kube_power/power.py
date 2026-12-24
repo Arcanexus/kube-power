@@ -16,12 +16,17 @@ from datetime import UTC, datetime
 from kube_power import annotations as ann
 from kube_power.classify import Step
 from kube_power.history import Entry, History
-from kube_power.kubeops import KubeOps
+from kube_power.kubeops import KubeOps, explain
 from kube_power.model import SCALED_KINDS, App, AppState, Workload
 from kube_power.resources import requests_annotation
 
 log = logging.getLogger(__name__)
 POLL_INTERVAL = 2.0  # seconds between two checks while waiting
+
+
+def about(app: App) -> dict:
+    """The fields of a log line about an app: what the log tools filter and the Logs tab colours."""
+    return {"cluster": app.cluster, "app": app.name}
 
 
 class WaitTimeout(Exception):
@@ -68,6 +73,8 @@ class PowerExecutor:
         restored: list[tuple[Workload, int]] = []
         try:
             for step in steps:
+                target = f" {step.target.kind} {step.target.namespace}/{step.target.name}" if step.target else ""
+                log.debug("%s/%s: %s%s", app.cluster, app.name, step.action, target, extra=about(app))
                 if step.action == "wait_healthy":
                     await self._wait_healthy(app, restored, deadline, timeout)
                 elif step.action == "wait_gone":
@@ -80,8 +87,7 @@ class PowerExecutor:
                 else:
                     getattr(self, f"_{step.action}")(app, step, user, stopping)
         except Exception as exc:  # noqa: BLE001 - every failure ends in the error state, shown to the user
-            message = str(exc) or exc.__class__.__name__
-            log.warning("%s %s/%s failed: %s", "stop" if stopping else "start", app.cluster, app.name, message)
+            message = explain(exc)
             self.reason = message
             self._set_error(app, message)
             return AppState.ERROR
@@ -93,17 +99,14 @@ class PowerExecutor:
     async def _record(self, app: App, action: str, user: str, result: AppState, at: str, duration: float) -> None:
         """One history entry, one Event on the Application and one JSON log line per action. A failure here is
         logged and never fails the action."""
-        log.info(
-            "%s %s/%s by %s: %s",
-            action,
-            app.cluster,
-            app.name,
-            user,
-            result.value,
+        failed = result == AppState.ERROR
+        log.log(
+            logging.WARNING if failed else logging.INFO,
+            "%s %s/%s by %s: %s after %d s%s",
+            action, app.cluster, app.name, user, result.value, round(duration), f": {self.reason}" if failed else "",
             extra={"event": "power", "action": action, "cluster": app.cluster, "app": app.name, "user": user,
                    "result": result.value, "durationS": round(duration, 1)},
         )  # fmt: skip
-        failed = result == AppState.ERROR
         reason = (
             {"stop": "Stopped", "start": "Started"}[action]
             if not failed
@@ -113,13 +116,13 @@ class PowerExecutor:
             application = self.ops.get_application(app.name)
             self.ops.create_event(application, reason, f"{action} by {user} via kube-power: {result.value}")
         except Exception:  # noqa: BLE001
-            log.warning("cannot create the Event of %s %s/%s", action, app.cluster, app.name, exc_info=True)
+            log.warning("cannot create the Event of %s %s/%s", action, app.cluster, app.name, exc_info=True, extra=about(app))
         if self.history is not None:
             entry = Entry(at, app.cluster, app.name, action, user, result.value, round(duration, 1))
             try:
                 await asyncio.to_thread(self.history.add, entry)
             except Exception:  # noqa: BLE001
-                log.warning("cannot add %s %s/%s to the history", action, app.cluster, app.name, exc_info=True)
+                log.warning("cannot add %s %s/%s to the history", action, app.cluster, app.name, exc_info=True, extra=about(app))
 
     # --- Application ------------------------------------------------------------------------------
     def _annotate_app(self, app: App, step: Step, user: str, freed: tuple | None) -> None:
@@ -140,7 +143,7 @@ class PowerExecutor:
         try:
             self.ops.patch_application(app.name, {"metadata": {"annotations": annotations}})
         except Exception:  # noqa: BLE001 - the cluster may be the reason of the failure
-            log.exception("cannot write the error of %s/%s", app.cluster, app.name)
+            log.exception("cannot write the error of %s/%s", app.cluster, app.name, extra=about(app))
 
     def _pause_argo(self, app: App, step: Step, user: str, stopping: bool) -> None:
         """Turn auto-sync off, only when it is on: an Application synced by hand, or paused by someone else,

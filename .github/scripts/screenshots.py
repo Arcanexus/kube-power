@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import logging
 import os
 import sys
 import tempfile
@@ -36,6 +37,7 @@ from kube_power.config import (  # noqa: E402
     Settings,
 )
 from kube_power.history import Entry  # noqa: E402
+from kube_power.logger import LogBuffer  # noqa: E402
 from kube_power.model import AppState  # noqa: E402
 from kube_power.resources import requests_annotation  # noqa: E402
 from kube_power.state import EventHub, StateCache  # noqa: E402
@@ -287,6 +289,40 @@ def day(days, hour):
     return (datetime.now() + timedelta(days=days)).strftime(f"%Y-%m-%d {hour:02}:00")
 
 
+def demo_logs() -> LogBuffer:
+    """A morning of kube-power, as it writes it."""
+    buffer, start = LogBuffer(), datetime.now().replace(hour=7, minute=0, second=0).timestamp()
+    immich, jellyfin, grafana = ({"cluster": "k3s", "app": a} for a in ("immich", "jellyfin", "grafana"))
+    lines = [
+        (0, "INFO", "main", "kube-power 1.2.0 started: 2 cluster(s), UI on 8080, metrics on 9090", {}),
+        (0, "INFO", "main", "protected apps: argocd, kube-power, ingress-nginx; 7 schedule rule(s), "
+         "2 notification target(s), login on", {}),
+        (1, "INFO", "state", "cluster k3s read: 10 application(s), 2 off, 3 without a switch", {"cluster": "k3s"}),
+        (1, "INFO", "state", "cluster lab read: 3 application(s), 1 off, 0 without a switch", {"cluster": "lab"}),
+        (2, "INFO", "schedule", "schedule media-night: end, due at 2026-12-24T06:00:00Z", {}),
+        (2, "INFO", "actions", "start k3s/immich asked by schedule:media-night", {**immich, "user": "schedule:media-night"}),
+        (98, "INFO", "power", "start k3s/immich by schedule:media-night: on after 96 s",
+         {**immich, "user": "schedule:media-night", "result": "on"}),
+        (1520, "WARNING", "state", "cluster lab unreachable: connection refused", {"cluster": "lab"}),
+        (1612, "INFO", "state", "cluster lab answers again", {"cluster": "lab"}),
+        (4310, "INFO", "login", "alex (admin) logged in with SSO from 192.0.2.10", {"user": "alex"}),
+        (4342, "INFO", "actions", "stop k3s/jellyfin asked by alex", {**jellyfin, "user": "alex"}),
+        (4376, "INFO", "power", "stop k3s/jellyfin by alex: off after 34 s", {**jellyfin, "user": "alex", "result": "off"}),
+        (4400, "INFO", "actions", "start k3s/grafana asked by alex", {**grafana, "user": "alex"}),
+        (5000, "WARNING", "power", "start k3s/grafana by alex: error after 600 s: "
+         "Deployment grafana/grafana: 0/1 pods ready after 10 min",
+         {**grafana, "user": "alex", "result": "error"}),
+        (5010, "INFO", "notify", "notification phone: sent", {}),
+        (5010, "WARNING", "notify", "notification chat: not sent: the URL is missing or empty", {}),
+    ]  # fmt: skip
+    for seconds, level, name, message, fields in lines:
+        record = logging.LogRecord(f"kube_power.{name}", getattr(logging, level), "", 0, message, None, None)
+        record.created = start + seconds
+        vars(record).update(fields)
+        buffer.handle(record)
+    return buffer
+
+
 def demo_app(auth: bool = False):
     settings = Settings()
     settings.protected = ["argocd", "kube-power", "ingress-nginx"]
@@ -343,7 +379,9 @@ def demo_app(auth: bool = False):
     store.peaks = {"immich": (2.4, 3 * GI), "paperless": (0.9, 1250 * 2**20)}
     cache.running[("k3s", "n8n")] = AppState.STOPPING  # an action that runs, not an interrupted one
     cache.rebuild("k3s")
-    return create_app(settings, cache, history=History(), background=False)
+    app = create_app(settings, cache, history=History(), background=False)
+    app.state.logs = demo_logs()
+    return app
 
 
 def serve(app, port):
@@ -372,6 +410,7 @@ SHOTS = {
     "about": ("about", 1280, 900, "light", None),
     "administration": ("administration", 1280, 900, "light", None),
     "administration-clusters": ("administration?tab=clusters", 1280, 420, "light", None),
+    "administration-logs": ("administration?tab=logs", 1280, 720, "light", None),
     "login": ("login", 1280, 720, "light", None),
 }
 

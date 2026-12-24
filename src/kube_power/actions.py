@@ -12,7 +12,7 @@ from kube_power.kubeops import KubeOps
 from kube_power.metrics import ACTIONS
 from kube_power.model import App, AppState
 from kube_power.notify import Problem
-from kube_power.power import PowerExecutor, utc_now
+from kube_power.power import PowerExecutor, about, utc_now
 from kube_power.state import StateCache
 
 log = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ class Actions:
         try:
             pods = await self._job_pods(app, recipe)
         except Exception as exc:  # noqa: BLE001 - never stop a platform that may be running a job
-            log.warning("%s/%s: cannot check the running jobs: %s", app.cluster, app.name, exc)
+            log.warning("%s/%s: cannot check the running jobs: %s", app.cluster, app.name, exc, extra=about(app))
             return stop_plan(app, recipe), [f"cannot check the running jobs: {exc}"]
         return stop_plan(app, recipe), blockers(app, pods, recipe)
 
@@ -73,7 +73,8 @@ class Actions:
             freed = (resources.cpu_request, resources.mem_request, resources.mem_used)
         self.cache.running[key] = AppState.STOPPING if stopping else AppState.STARTING
         self.cache.rebuild(app.cluster)
-        log.info("%s %s/%s", action, app.cluster, app.name, extra={"user": user, "event": "request"})
+        fields = {**about(app), "action": action, "user": user, "event": "request"}
+        log.info("%s %s/%s asked by %s", action, app.cluster, app.name, user, extra=fields)
         task = asyncio.create_task(self._run(app, action, steps, user, freed))
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
@@ -89,7 +90,7 @@ class Actions:
             if result == AppState.ERROR:
                 failure = executor.reason
         except Exception as exc:
-            log.exception("%s/%s: the action failed", app.cluster, app.name)
+            log.exception("%s/%s: the action failed", app.cluster, app.name, extra=about(app))
             failure = str(exc) or exc.__class__.__name__
         finally:
             if failure is not None:

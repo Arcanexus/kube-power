@@ -345,5 +345,12 @@
   "admin.key_missing": "clé absente",
   "admin.key_format": "mauvais format",
   "admin.no_key": "Aucune clé d'API : ajoutez-en dans auth.apiKeys.",
-  "admin.login_off": "La connexion est désactivée : l'API répond sans clé."
+  "admin.login_off": "La connexion est désactivée : l'API répond sans clé.",
+  "admin.tab.logs": "Logs",
+  "admin.logs.search": "Chercher dans les logs",
+  "admin.logs.level": "Niveau minimum",
+  "admin.logs.pause": "Pause",
+  "admin.logs.exc": "Détails de l'erreur",
+  "admin.logs.none": "Aucune ligne ne correspond.",
+  "admin.logs.what": "Les {n} dernières lignes depuis le démarrage, en direct. Le niveau le plus bas écrit se règle avec"
 }

@@ -16,6 +16,7 @@ from kube_power.auth import Authenticator
 from kube_power.config import Settings
 from kube_power.history import History
 from kube_power.kubeops import KubeOps
+from kube_power.logger import LogBuffer
 from kube_power.notify import Notifier
 from kube_power.power import PowerExecutor
 from kube_power.schedule import Scheduler
@@ -59,6 +60,7 @@ def create_app(
     )
     app.state.settings, app.state.cache, app.state.history = settings, cache, history
     app.state.actions, app.state.notifier = actions, notifier
+    app.state.logs = LogBuffer()  # empty: main.py gives the one the logs go to
     app.include_router(api.router)
     ui.mount(app)
     add_csrf_protection(app)

@@ -41,6 +41,17 @@
 </table>
 </div>
 {% else %}<p class="empty">{{ t("admin.no_cluster") }}</p>{% endif %}
+{% elif tab == "logs" %}
+<div class="log-bar">
+  <input type="search" data-log-search placeholder="{{ t("admin.logs.search") }}" aria-label="{{ t("admin.logs.search") }}">
+  <select data-log-level aria-label="{{ t("admin.logs.level") }}">{% for level in levels %}<option {% if level == "INFO" %}selected{% endif %}>{{ level }}</option>{% endfor %}</select>
+  <button type="button" class="outline" data-log-pause aria-pressed="false">{{ icon("pause") }}{{ t("admin.logs.pause") }}</button>
+</div>
+<div class="logs" data-logs data-kept="{{ kept }}" tabindex="0" role="log" aria-live="off" aria-label="{{ t("admin.tab.logs") }}">
+{% include "_log_lines.html" %}
+</div>
+<p class="hint" data-log-none hidden>{{ t("admin.logs.none") }}</p>
+<p class="hint">{{ t("admin.logs.what", n=kept) }} <code>logs.level</code></p>
 {% else %}
 <p>{{ t("admin.api_what") }} <a href="api/docs">{{ t("about.api_link") }}</a></p>
 <h2>{{ t("admin.keys") }}</h2>

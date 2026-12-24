@@ -47,8 +47,8 @@ ACTION_PATHS = [
 
 def required_permissions(method: str, path: str, query) -> tuple[str, ...]:
     """What a request needs besides a login: nothing for the pages and reads, `power` to stop and start an app,
-    `settings` for the Administration page and to test the notifications, `logs` for the logs, every permission
-    (admin) for any other change."""
+    `settings` for the Administration page and to test the notifications, `logs` for its Logs tab and the API of the
+    logs, every permission (admin) for any other change."""
     if method not in SAFE_METHODS:
         if path in ("/logout", "/login"):
             return ()
@@ -56,7 +56,7 @@ def required_permissions(method: str, path: str, query) -> tuple[str, ...]:
     if path.startswith("/api/logs"):
         return ("logs",)
     if path.rstrip("/") == "/administration":
-        return ("settings",)
+        return ("logs",) if query.get("tab") == "logs" else ("settings",)
     return ()
 
 
@@ -173,7 +173,9 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
             )
             return JSONResponse({"detail": f"permission {', '.join(missing)} needed"}, status_code=403)
         if request.method not in SAFE_METHODS and path != "/logout":
-            log.info("%s (%s): %s %s", user.name, user.role, request.method, path)
+            # a stop or a start has its own line (actions.py), with the app
+            level = logging.DEBUG if ACTION_PATHS[0][0].fullmatch(path) else logging.INFO
+            log.log(level, "%s (%s): %s %s", user.name, user.role, request.method, path, extra={"user": user.name})
         return await call_next(request)
 
     def login_page(request: Request, error: str = "", status: int = 200, name: str = "") -> HTMLResponse:
@@ -206,7 +208,7 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
             log.warning("failed login for %r from %s", name, _client(request))
             await asyncio.sleep(FAILED_LOGIN_DELAY)
             return login_page(request, t("login.wrong"), 401, name)
-        log.info("%s (%s) logged in from %s", user.name, user.role, _client(request))
+        log.info("%s (%s) logged in from %s", user.name, user.role, _client(request), extra={"user": user.name})
         return logged_in(request, user, f"./{safe_next(form.get('next', ''))}")
 
     def logged_in(request: Request, user: User, target: str) -> Response:
@@ -264,7 +266,10 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
             log.warning("SSO login failed from %s: %s", _client(request), exc)
             response = login_page(request, t("login.sso_failed", error=exc), 401)
         else:
-            log.info("%s (%s) logged in with %s from %s", user.name, user.role, settings.oidc.name, _client(request))
+            log.info(
+                "%s (%s) logged in with %s from %s",
+                user.name, user.role, settings.oidc.name, _client(request), extra={"user": user.name},
+            )  # fmt: skip
             response = logged_in(request, user, f"../{flow.get('x', '')}")  # from auth/callback to the root
         response.delete_cookie(OIDC_COOKIE, path="/")
         return response
@@ -272,7 +277,7 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
     @app.post("/logout", include_in_schema=False)
     async def logout(request: Request):
         if user := current_user():
-            log.info("%s logged out", user.name)
+            log.info("%s logged out", user.name, extra={"user": user.name})
         response = RedirectResponse("login", status_code=303)
         response.delete_cookie(COOKIE, path="/")
         return response

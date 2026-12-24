@@ -6,6 +6,7 @@ workloads and pods on the target cluster.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Protocol
 
@@ -14,6 +15,18 @@ from kubernetes import client
 MERGE_PATCH = "application/merge-patch+json"
 ARGO_GROUP, ARGO_VERSION, ARGO_PLURAL = "argoproj.io", "v1alpha1", "applications"
 REPORTER = "power.arcanexus.com/kube-power"
+
+
+def explain(exc: BaseException) -> str:
+    """An error in one line: of a refused request, the status and the message of Kubernetes, without its headers."""
+    if not isinstance(exc, client.ApiException):
+        return str(exc) or exc.__class__.__name__
+    try:
+        message = json.loads(exc.body)["message"]
+    except (KeyError, TypeError, ValueError):
+        message = ""
+    status = " ".join(str(part) for part in (exc.status, exc.reason) if part)
+    return ": ".join(part for part in (status, message) if part) or exc.__class__.__name__
 
 
 class KubeOps(Protocol):

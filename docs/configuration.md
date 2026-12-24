@@ -9,7 +9,8 @@ needs a login like the rest of the API). The [Administration page](ui-administra
 
 ```yaml
 logs:
-  level: INFO                  # DEBUG, INFO, WARNING, ERROR (or $KUBE_POWER_LOG_LEVEL); lines are JSON
+  level: INFO                  # DEBUG, INFO, WARNING, ERROR (or $KUBE_POWER_LOG_LEVEL)
+  format: json                 # json: one object per line, for log tools; text: in colour, for kubectl logs
 protected: []                  # Applications that never get a switch, added to argocd and kube-power
 protectedNamespaces: []        # apps with a resource in these namespaces get no switch; Argo CD's
                                # namespaces (clusters.argocd) and kube-power's own are always added

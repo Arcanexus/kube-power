@@ -21,7 +21,7 @@
     "detail": "App details: state, links, requests, limits, current use (RSS memory) and 7-day peak, what goes to 0, its pods, its next scheduled actions and its last actions.",
     "confirm": "The stop is confirmed on the switch itself: a first click asks, a second one turns the app off. No window opens.",
     "schedules": "Schedules: the rules of the configuration in plain words, their next runs and the apps they act on.",
-    "administration": "Administration: the configuration in use and what differs from the defaults, read only and without any secret.",
+    "administration-logs": "Administration: the logs live, in colour, with a search and a level, next to the configuration in use, the clusters and the API keys. Read only, without any secret.",
     "dark": "A dark theme, chosen by your system or by you."
   };
   var img = document.getElementById("tour-img");

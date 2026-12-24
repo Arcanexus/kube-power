@@ -201,6 +201,8 @@ class Notifier:
         SENT.labels(target.name, "failed" if error else "sent").inc()
         if error:
             log.warning("notification %s: not sent: %s", target.name, error)
+        else:
+            log.info("notification %s: sent", target.name)
         return error
 
     async def _send(self, target: NotificationTarget, message: Message) -> None:

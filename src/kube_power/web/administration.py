@@ -13,9 +13,10 @@ from fastapi import Request
 
 from kube_power.clusters import current_namespace
 from kube_power.config import DEFAULT_PROTECTED, ApiKey, Settings, _camel
+from kube_power.logger import LogLine
 from kube_power.web import api, login
 
-TABS = {"settings": "settings", "clusters": "server", "api": "key"}  # tab: its icon
+TABS = {"settings": "settings", "clusters": "server", "api": "key", "logs": "list"}  # tab: its icon
 
 MASK = "••••••"
 # Values that are, or may hold, a secret: where the notifications go (whoever knows an ntfy topic reads it), what is
@@ -152,6 +153,25 @@ def clusters(request: Request) -> list[dict]:
             }
         )
     return found
+
+
+def permission(tab: str) -> str:
+    """What a tab needs: the logs have a permission of their own."""
+    return "logs" if tab == "logs" else "settings"
+
+
+def tabs() -> dict[str, str]:
+    """The tabs the user of the request may open, with their icon."""
+    return {tab: icon for tab, icon in TABS.items() if login.can(permission(tab))}
+
+
+def log_lines(request: Request, after: int = 0) -> list[LogLine]:
+    """The lines kept since a number. Someone limited to some clusters only gets the ones about a cluster they see: the
+    others may name another cluster."""
+    lines = request.app.state.logs.since(after)
+    if login.visible_clusters() is None:
+        return lines
+    return [line for line in lines if (cluster := line.fields.get("cluster")) and login.sees(cluster)]
 
 
 def api_keys(request: Request) -> list[tuple[ApiKey, str]]:
