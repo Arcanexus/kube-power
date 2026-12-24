@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
+An Administration page with the configuration and the logs, a priority for each kind of notification, the SBOM with each release, and the fixes of
+a security and an optimisation review. The configurations of 1.1.0 keep working without a change; kube-power can no longer be shown in an iframe.
+
 ### Added
 
 - **Administration** page, in the user menu: the configuration in use with what differs from the defaults, also as YAML, every declared cluster
