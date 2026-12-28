@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-28
+
+Updated dependencies. Nothing to change in the configuration.
+
+### Changed
+
+- FastAPI 0.168.4, a bug fix release.
+- The end-to-end tests of the CI create their cluster with kind-action 1.15.2.
+
 ## [1.2.0] - 2026-12-24
 
 An Administration page with the configuration and the logs, a priority for each kind of notification, the SBOM with each release, and the fixes of
