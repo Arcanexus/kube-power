@@ -133,6 +133,9 @@ curl -H "Authorization: Bearer $KEY" -X POST https://kube-power.example.com/api/
 - The actions done with a key are logged with its name, like those of a user. A key without the
   permission of an action gets a `403`, see [RBAC](rbac.md).
 
+The same keys open the [MCP server](mcp.md) on `/mcp`, when it is on. Nothing else does, except a [login with OAuth 2](mcp.md#log-in-with-oauth-2):
+neither a session, Basic auth nor the anonymous role.
+
 ## Single sign-on (OIDC)
 
 kube-power logs users in with an OpenID Connect provider (authorization code flow with PKCE, as a
@@ -188,6 +191,9 @@ The ID token comes straight from the token endpoint of the provider, over a conn
 opens: its issuer, audience, expiry and nonce are checked, the TLS certificate of the provider stands
 for its signature (OpenID Connect Core 3.1.3.7). Use an `https` issuer; a plain `http` one (a Dex
 inside the cluster) is logged as a warning.
+
+With [OAuth 2 on the MCP server](mcp.md#log-in-with-oauth-2), the same groups and `defaultRole` decide who may use it. With the default
+`defaultRole: readonly`, everyone the provider lets in reads: set it to `""` to keep to your groups.
 
 ### Authentik
 

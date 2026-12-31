@@ -703,6 +703,8 @@ def check_auth(auth: AuthSettings) -> None:
 def check_mcp(settings: Settings) -> None:
     if not isinstance(settings.mcp.enabled, bool):
         raise ValueError("mcp.enabled: expected true or false, without quotes")
+    if not isinstance(settings.mcp.oauth.enabled, bool):
+        raise ValueError("mcp.oauth.enabled: expected true or false, without quotes")
     if settings.mcp.enabled and not settings.auth.enabled:
         raise ValueError("mcp.enabled needs auth.enabled: /mcp is opened by an API key of auth.apiKeys")
     if settings.mcp.enabled and settings.mcp.oauth.enabled:

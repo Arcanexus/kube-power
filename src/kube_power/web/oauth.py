@@ -6,6 +6,7 @@ the provider. Imported only when mcp.oauth.enabled is true: PyJWT comes with the
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import hashlib
 import logging
@@ -25,6 +26,7 @@ METADATA_PATH = "/.well-known/oauth-protected-resource"
 # Never a symmetric one: the public key of the provider would then be the secret that signs a forged token
 ALGORITHMS = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"]
 KEYS_TTL, KEYS_RETRY = 3600, 60  # seconds: the keys are read again after the first, or the second for an unknown one
+FAILED_RETRY = 10  # seconds before the provider is asked again after a failure
 KEPT = 1000  # tokens whose groups were asked to the provider
 
 
@@ -40,6 +42,10 @@ class TokenChecker:
         self.resource = auth.url.rstrip("/") + "/mcp"
         self._keys: dict[str, jwt.PyJWK] = {}
         self._keys_at: float | None = None
+        self._provider: dict = {}  # its metadata, read with the keys
+        self._failed_at: float | None = None
+        self._failure = ""
+        self._reading = asyncio.Lock()
         self._groups: dict[str, tuple[float, object]] = {}  # by hash of the token: (its expiry, the groups)
 
     def metadata(self) -> dict:
@@ -66,26 +72,42 @@ class TokenChecker:
             found = resp.json() if resp.status_code == 200 else None
         except (httpx.HTTPError, ValueError) as exc:
             raise OidcUnreachable(f"cannot read {what} of the provider: {exc!r}") from exc
+        if resp.status_code in (401, 403):
+            raise OidcError(f"invalid token: the provider refuses it (HTTP {resp.status_code})")
         if not isinstance(found, dict):
             raise OidcUnreachable(f"cannot read {what} of the provider: HTTP {resp.status_code}")
         return found
 
+    async def _read_keys(self) -> None:
+        provider = await self.oidc.metadata()
+        published = await self._get(provider.get("jwks_uri", ""), "the keys")
+        keys = {}
+        for data in published.get("keys") or []:
+            try:
+                keys[data.get("kid", "")] = jwt.PyJWK(data)
+            except (jwt.PyJWTError, AttributeError) as exc:  # a key of a kind it does not know: the others are fine
+                log.debug("key of the provider not used: %r", exc)
+        self._provider, self._keys, self._keys_at = provider, keys, time.monotonic()
+
     async def _key(self, kid: str) -> jwt.PyJWK:
-        """The published key a token names. Read again for an unknown one, once a minute at most: anyone may send one."""
-        age = None if self._keys_at is None else time.monotonic() - self._keys_at
-        if age is None or age > KEYS_TTL or (kid not in self._keys and age > KEYS_RETRY):
-            metadata = await self.oidc.metadata()
-            published = await self._get(metadata.get("jwks_uri", ""), "the keys")
-            keys = {}
-            for data in published.get("keys") or []:
+        """The published key a token names. Anyone may send a token, so the provider is asked by one request at a time, and
+        not again too soon, whether for an unknown key or after a failure. While it is down, the known keys are kept."""
+        async with self._reading:
+            now = time.monotonic()
+            age = None if self._keys_at is None else now - self._keys_at
+            due = age is None or age > KEYS_TTL or (kid not in self._keys and age > KEYS_RETRY)
+            if due and (self._failed_at is None or now - self._failed_at > FAILED_RETRY):
                 try:
-                    keys[data.get("kid", "")] = jwt.PyJWK(data)
-                except (jwt.PyJWTError, AttributeError) as exc:  # a key of a kind it does not know: the others are fine
-                    log.debug("key of the provider not used: %r", exc)
-            self._keys, self._keys_at = keys, time.monotonic()
-        if kid not in self._keys:
-            raise OidcError("invalid token: signed with an unknown key")
-        return self._keys[kid]
+                    await self._read_keys()
+                    self._failed_at = None
+                except OidcUnreachable as exc:
+                    self._failed_at, self._failure = time.monotonic(), str(exc)
+                    log.warning("the OAuth tokens of the MCP server cannot be checked: %s", exc)
+        if kid in self._keys:
+            return self._keys[kid]
+        if self._failed_at is not None:
+            raise OidcUnreachable(self._failure)
+        raise OidcError("invalid token: signed with an unknown key")
 
     async def _claims(self, token: str) -> dict:
         try:
@@ -98,7 +120,7 @@ class TokenChecker:
                 key,
                 algorithms=ALGORITHMS,
                 audience=self.oauth.client_id,
-                issuer=(await self.oidc.metadata())["issuer"],
+                issuer=self._provider["issuer"],
                 leeway=CLOCK_SKEW,
                 options={"require": ["exp", "iss", "aud", "sub"]},
             )
@@ -109,7 +131,7 @@ class TokenChecker:
         """The groups of the token, else of the userinfo endpoint, asked once per token."""
         name, now = self.auth.oidc.groups_claim, time.time()
         groups = claims.get(name)
-        if groups is None and (url := (await self.oidc.metadata()).get("userinfo_endpoint")):
+        if groups is None and (url := self._provider.get("userinfo_endpoint")):
             digest = hashlib.sha256(token.encode()).hexdigest()
             if digest not in self._groups:
                 info = await self._get(url, "the groups", headers={"Authorization": f"Bearer {token}"})
@@ -118,7 +140,9 @@ class TokenChecker:
                     del self._groups[next(iter(self._groups))]
                 self._groups[digest] = (claims["exp"] + CLOCK_SKEW, info.get(name) if info.get("sub") == claims["sub"] else None)
             groups = self._groups[digest][1]
-        return [groups] if isinstance(groups, str) else [str(g) for g in groups or []]
+        if isinstance(groups, str):
+            return [groups]
+        return [str(g) for g in groups] if isinstance(groups, list) else []
 
     async def user(self, token: str) -> User:
         """The user of a token, without a role when none of their groups gives one. Raises OidcError for a bad token,
