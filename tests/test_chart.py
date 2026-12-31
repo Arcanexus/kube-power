@@ -152,7 +152,13 @@ def test_chart_config_roundtrip(tmp_path):
     assert load_settings(str(path)).auth.enabled and not load_settings(str(path)).mcp.enabled
     docs = render(tmp_path, {"config": {"mcp": {"enabled": True}}})
     path.write_text(docs[("ConfigMap", "kp-kube-power")]["data"]["config.yaml"])
-    assert load_settings(str(path)).mcp.enabled
+    assert load_settings(str(path)).mcp.enabled and not load_settings(str(path)).mcp.oauth.enabled
+    oauth = {"enabled": True, "clientId": "kube-power-mcp", "issuer": "https://idp/mcp/", "power": True}
+    oidc = {"issuer": "https://idp/ui/", "clientId": "kube-power"}
+    values = {"config": {"mcp": {"enabled": True, "oauth": oauth}}, "auth": {"url": "https://kp/", "oidc": oidc}}
+    path.write_text(render(tmp_path, values)[("ConfigMap", "kp-kube-power")]["data"]["config.yaml"])
+    found = load_settings(str(path)).mcp.oauth
+    assert (found.client_id, found.issuer, found.power) == ("kube-power-mcp", "https://idp/mcp/", True)
     resources = pod_spec(docs)["containers"][0]["resources"]
     assert resources == {"requests": {"cpu": "50m", "memory": "96Mi"}, "limits": {"memory": "256Mi"}}
 

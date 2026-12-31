@@ -24,6 +24,11 @@ trustedProxies: [127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.
                                # whose X-Forwarded-* headers are believed, see below
 mcp:
   enabled: false               # MCP server on /mcp, for an AI: needs auth.enabled, see the MCP page
+  oauth:
+    enabled: false            # login of the provider of auth.oidc, besides the API keys
+    clientId: ""              # client of its own in the provider
+    issuer: ""                # empty: the one of auth.oidc
+    power: false              # true: these logins may also turn apps off and on
 schedules:                     # stops and starts at given times, see the Schedules page
   timezone: Europe/Paris
   rules: []                    # name, action (stop, start), cron or at, until, timezone, apps, categories, clusters, force, paused

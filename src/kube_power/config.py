@@ -376,10 +376,25 @@ class NotificationsSettings:
 
 
 @dataclass
+class McpOauthSettings:
+    """OAuth 2 on /mcp: the AI client sends the person to the provider of the login, and kube-power checks the token it
+    gets there (web/oauth.py). The roles come from the groups, with the rules of auth.oidc."""
+
+    enabled: bool = False
+    # Client of its own in the provider (public, with PKCE): a token made for another client is refused.
+    client_id: str = ""
+    # Its issuer when it is not the one of auth.oidc: Authentik gives one to each application.
+    issuer: str = ""
+    # true: these logins may also stop and start apps, when the role of the person allows it. false: they only read.
+    power: bool = False
+
+
+@dataclass
 class McpSettings:
     """The MCP server on /mcp, for an AI (web/mcp.py). Needs the login: a caller is known by its API key."""
 
     enabled: bool = False
+    oauth: McpOauthSettings = field(default_factory=McpOauthSettings)
 
 
 @dataclass
@@ -690,3 +705,21 @@ def check_mcp(settings: Settings) -> None:
         raise ValueError("mcp.enabled: expected true or false, without quotes")
     if settings.mcp.enabled and not settings.auth.enabled:
         raise ValueError("mcp.enabled needs auth.enabled: /mcp is opened by an API key of auth.apiKeys")
+    if settings.mcp.enabled and settings.mcp.oauth.enabled:
+        check_mcp_oauth(settings.mcp.oauth, settings.auth)
+
+
+def check_mcp_oauth(oauth: McpOauthSettings, auth: AuthSettings) -> None:
+    if not auth.oidc.issuer:
+        raise ValueError("mcp.oauth.enabled needs auth.oidc.issuer: its groups give the roles")
+    if auth.dex_url:
+        raise ValueError("mcp.oauth.enabled does not work with the Dex of the chart: use an API key of auth.apiKeys")
+    if not oauth.client_id:
+        raise ValueError("mcp.oauth.clientId is required with mcp.oauth.enabled")
+    oauth.issuer = oauth.issuer or auth.oidc.issuer
+    if not re.match(r"https?://[^/\s]+", str(oauth.issuer)):
+        raise ValueError(f"mcp.oauth.issuer: expected a URL, not {oauth.issuer!r}")
+    if oauth.client_id == auth.oidc.client_id:
+        raise ValueError("mcp.oauth.clientId: create a client of its own in the provider, not the one of auth.oidc")
+    if not isinstance(oauth.power, bool):
+        raise ValueError("mcp.oauth.power: expected true or false, without quotes")

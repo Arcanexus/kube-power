@@ -23,6 +23,8 @@ kube-power can make apps unavailable: who may use it, and what it can touch, mat
   sessions, the SSO and the API keys go on.
 - The pages run no script but those of kube-power (`Content-Security-Policy`) and cannot be shown in a frame of another page. The only file
   from elsewhere is Swagger UI on `/api/docs`, in one version that the browser checks by its hash.
+- [MCP](mcp.md) is off by default. An AI has the rights of its API key, or with OAuth 2 those of the person, reading only until
+  `mcp.oauth.power` is true. A token must be signed by the provider for the client of the MCP, and opens nothing else than `/mcp`.
 - `X-Forwarded-Proto` and `X-Forwarded-For` are followed from the [trusted proxies](configuration.md#trusted-proxies) only.
 - The [notifications](notifications.md) leave the cluster with the names of apps, pods and clusters. The URLs and the tokens of their targets are
   read from mounted Secrets and never written in the logs, the API, the pages or the ConfigMap. With the [ntfy of the chart](notifications.md#ntfy-of-the-chart), they stay on the

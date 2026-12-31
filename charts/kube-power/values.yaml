@@ -53,6 +53,12 @@ config:
   # MCP server on /mcp, for an AI such as Claude (see docs/mcp.md): needs auth.enabled and a key of auth.apiKeys. Not on arm/v7
   mcp:
     enabled: false
+    # Login of the provider of auth.oidc instead of an API key, for the clients that need it such as claude.ai
+    oauth:
+      enabled: false
+      clientId: ""     # client of its own in the provider (public, PKCE), not the one of auth.oidc
+      issuer: ""       # its issuer when it is not auth.oidc.issuer: Authentik gives one to each application
+      power: false     # true: these logins may also turn apps off and on, when the role of the person allows it
   # Stops and starts at given times (see docs/schedules.md)
   schedules:
     timezone: Europe/Paris

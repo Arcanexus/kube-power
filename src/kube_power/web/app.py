@@ -88,7 +88,13 @@ def create_app(
     add_csrf_protection(app)
     if settings.auth.enabled:
         auth = auth or Authenticator(settings.auth)
-        add_login(app, auth)
+        tokens = None
+        if settings.mcp.enabled and settings.mcp.oauth.enabled:
+            from kube_power.web.oauth import TokenChecker, add_metadata  # here: its library comes with the MCP SDK
+
+            tokens = TokenChecker(settings.auth, settings.mcp.oauth)
+            add_metadata(app, tokens)
+        add_login(app, auth, tokens=tokens)
         if settings.auth.dex_url:
             add_dex_proxy(app, settings.auth.dex_url, settings.auth.oidc.issuer)
     add_language(app)  # after the login, so before it: the login page follows it too
