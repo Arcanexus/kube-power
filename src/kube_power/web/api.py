@@ -62,6 +62,10 @@ def argocd_url(request: Request, cluster: str, name: str) -> str:
     return f"{location.argocd.url.rstrip('/')}/applications/{location.argocd.namespace}/{name}"
 
 
+def loses_data(request: Request, app: App) -> bool:
+    return any(fnmatchcase(app.name, p) for p in request.app.state.settings.loses_data)
+
+
 def _app_dict(request: Request, app: App) -> dict:
     cache = _cache(request)
     application = cache.application(app.cluster, app.name) or {}
@@ -81,7 +85,7 @@ def _app_dict(request: Request, app: App) -> dict:
         "argocdUrl": argocd_url(request, app.cluster, app.name),
         "ingressUrl": app.ingress_url,
         "pendingCommits": app.pending_commits,
-        "losesData": any(fnmatchcase(app.name, p) for p in request.app.state.settings.loses_data),
+        "losesData": loses_data(request, app),
         # the action Retry replays for an interrupted app
         "retry": RETRY.get(saved, "") if app.state == AppState.INTERRUPTED else "",
         "resources": cache.resources(app.cluster, app.name).as_dict(),

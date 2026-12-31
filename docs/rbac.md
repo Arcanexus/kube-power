@@ -12,7 +12,7 @@ Everything that changes something needs one:
 
 | Permission | Allows |
 | --- | --- |
-| `power` | turn an app off and on, retry an interrupted action (`POST /api/clusters/{cluster}/apps/{app}/stop` and `/start`) |
+| `power` | turn an app off and on, retry an interrupted action (`POST /api/clusters/{cluster}/apps/{app}/stop` and `/start`, `stop_app` and `start_app` of [MCP](mcp.md)) |
 | `profiles` | reserved for the profiles of a later version (named groups of apps) |
 | `logs` | the Logs tab of the [Administration page](ui-administration.md#logs) and `/api/logs` |
 | `settings` | the [Administration page](ui-administration.md); the notification targets on the About page, and their test |
