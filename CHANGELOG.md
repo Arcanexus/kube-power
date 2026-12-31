@@ -6,12 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
+An MCP server, so that an AI such as Claude can look at the apps, and turn them off and on if you allow it ([MCP](docs/mcp.md)). It is off by
+default: the configurations of 1.2 keep working without a change.
+
 ### Added
 
 - **MCP server** on `/mcp` (`config.mcp.enabled`, off by default): an AI such as Claude reads the apps, clusters, nodes, schedules and
   history with an API key, and sees what the role of the key sees. With the `power` permission, it also turns apps off and on. Needs the login, and is not in the arm/v7 image.
 - **OAuth 2 on `/mcp`** (`config.mcp.oauth`, off by default): an AI client logs the person in with the provider of `auth.oidc`, instead of
   an API key. The role comes from their groups, and these logins only read until `power` is true.
+- The API tab of the **Administration** page shows the address of the MCP server and the command that adds it to Claude Code.
 
 ## [1.2.1] - 2026-12-28
 

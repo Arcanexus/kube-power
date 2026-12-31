@@ -10,6 +10,7 @@ Needs Playwright with Chromium (pip install playwright && playwright install chr
 from __future__ import annotations
 
 import asyncio
+import base64
 import copy
 import logging
 import os
@@ -28,9 +29,13 @@ sys.path.insert(0, str(ROOT / "src"))
 from kube_power import annotations as ann  # noqa: E402
 from kube_power.clusters import Cluster, ClusterStatus  # noqa: E402
 from kube_power.config import (  # noqa: E402
+    ApiKey,
     ArgocdSettings,
     AuthSettings,
+    McpOauthSettings,
+    McpSettings,
     NotificationTarget,
+    OidcSettings,
     OperatorRecipe,
     ScheduleRule,
     SchedulesSettings,
@@ -323,7 +328,7 @@ def demo_logs() -> LogBuffer:
     return buffer
 
 
-def demo_app(auth: bool = False):
+def demo_app(auth: bool = False, mcp: bool = False):
     settings = Settings()
     settings.protected = ["argocd", "kube-power", "ingress-nginx"]
     settings.operators = {"awx": OperatorRecipe(namespaces=["awx"], operator_selector="", block_if_pods="app=awx-job")}
@@ -350,6 +355,16 @@ def demo_app(auth: bool = False):
         (secrets / "admin.password").write_text("demo")
         (secrets / "session.key").write_text("k" * 40)
         settings.auth = AuthSettings(enabled=True, secret_dir=str(secrets))
+    if mcp:
+        key = secrets / "api.key"
+        key.write_text("kp_" + "a" * 40)
+        settings.auth.url = "https://kube-power.example.com/"
+        settings.auth.api_keys = [
+            ApiKey(n, key_file=str(key), expires=e) for n, e in (("homepage", ""), ("claude", "2030-01-31"))
+        ]
+        issuer = "https://authentik.example.com/application/o/"
+        settings.auth.oidc = OidcSettings(issuer=issuer + "kube-power/", client_id="kube-power")
+        settings.mcp = McpSettings(enabled=True, oauth=McpOauthSettings(True, "kube-power-mcp", issuer + "kube-power-mcp/"))
     data = sources()
     cache = StateCache(Registry(), settings, EventHub(), source_factory=lambda cluster, registry: data[cluster.name])
     cache.attach()
@@ -410,6 +425,7 @@ SHOTS = {
     "about": ("about", 1280, 900, "light", None),
     "administration": ("administration", 1280, 900, "light", None),
     "administration-clusters": ("administration?tab=clusters", 1280, 420, "light", None),
+    "administration-api": ("administration?tab=api", 1280, 720, "light", None),
     "administration-logs": ("administration?tab=logs", 1280, 720, "light", None),
     "login": ("login", 1280, 720, "light", None),
 }
@@ -421,6 +437,7 @@ async def shoot(names):
     IMAGES.mkdir(parents=True, exist_ok=True)
     serve(demo_app(), PORT)
     serve(demo_app(auth=True), PORT + 1)
+    serve(demo_app(auth=True, mcp=True), PORT + 2)
     async with async_playwright() as p:
         # CHROMIUM: a Chromium already installed (else the one of `playwright install chromium`)
         browser = await p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
@@ -430,7 +447,9 @@ async def shoot(names):
                 viewport={"width": width, "height": height}, device_scale_factor=2, locale="en-US", timezone_id="Europe/Paris"
             )
             await page.add_init_script(f"localStorage.setItem('kp-theme', '{theme}')")
-            port = PORT + 1 if name == "login" else PORT
+            port = PORT + {"login": 1, "administration-api": 2}.get(name, 0)
+            if name == "administration-api":
+                await page.set_extra_http_headers({"Authorization": "Basic " + base64.b64encode(b"admin:demo").decode()})
             await page.goto(f"http://127.0.0.1:{port}/{path}")
             if action == "detail":
                 await page.click('[data-app="k3s/immich"] [data-detail]')

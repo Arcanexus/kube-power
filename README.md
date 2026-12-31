@@ -39,6 +39,7 @@ instead of fighting its self-heal, and it never deletes anything.
 | 🌐 **Several clusters** | Its own cluster and any cluster registered with a Secret, with their own Argo CD or a central one. |
 | 👤 **Who did what** | Login, SSO, API keys, roles limited to some clusters; every action in the history, as an Event and in the logs. |
 | 📈 **Metrics and API** | `kube_power_*` on a port of their own, for Prometheus; the same data in JSON, with a summary for a home dashboard. |
+| 🤖 **MCP server** | An AI such as Claude reads the apps, and turns them off and on if you allow it, with an API key or your own login (OAuth 2). Off by default ([MCP](docs/mcp.md)). |
 | 🔧 **Administration** | The configuration in use, what differs from the defaults, the clusters and the API keys, read only and without any secret; the logs live and in colour, with a search and a level. |
 | 📋 **SBOM** | The packages of the image, in the SPDX format, with each [release](https://github.com/Arcanexus/kube-power/releases). |
 | ℹ **About** | The version on every page, and an About page with the links, the license and what the instance runs. |
@@ -70,7 +71,7 @@ The [wiki](https://github.com/Arcanexus/kube-power/wiki) is generated from [docs
 - [Quick start](docs/quick-start.md), [installation](docs/installation.md), [upgrading](docs/upgrading.md)
 - [Clusters](docs/clusters.md), [stop and start](docs/recipes.md), [schedules](docs/schedules.md), [notifications](docs/notifications.md), [authentication](docs/authentication.md), [roles](docs/rbac.md), [security](docs/security.md), [metrics](docs/metrics.md)
 - The [Cards](docs/ui-cards.md), [Table](docs/ui-table.md) and [Nodes](docs/ui-nodes.md) views
-- [Configuration](docs/configuration.md), [chart values](docs/chart-values.md), [API](docs/api.md), [permissions](docs/permissions.md)
+- [Configuration](docs/configuration.md), [chart values](docs/chart-values.md), [API](docs/api.md), [MCP](docs/mcp.md), [permissions](docs/permissions.md)
 - [Troubleshooting](docs/troubleshooting.md), [development](docs/development.md)
 
 The design is in [docs/superpowers/specs/2026-12-21-kube-power-design.md](docs/superpowers/specs/2026-12-21-kube-power-design.md).

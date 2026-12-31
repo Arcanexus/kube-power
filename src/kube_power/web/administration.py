@@ -178,3 +178,16 @@ def api_keys(request: Request) -> list[tuple[ApiKey, str]]:
     """The keys of auth.apiKeys and their state (ok, expired, missing, format), never their value."""
     auth = getattr(request.app.state, "auth", None)  # none while the login is off
     return [(key, auth.api_key_state(key)) for key in auth.settings.api_keys] if auth else []
+
+
+def mcp(request: Request) -> dict:
+    """What a client of the MCP server needs: its address and how to add it to Claude Code. No address while it is off."""
+    settings = request.app.state.cache.settings
+    if not settings.mcp.enabled:
+        return {}
+    address, oauth = (settings.auth.url or str(request.base_url)).rstrip("/") + "/mcp", settings.mcp.oauth
+    add = "claude mcp add --transport http"
+    commands = [f'{add} kube-power {address} --header "X-API-Key: $KEY"']
+    if oauth.enabled:
+        commands.append(f"{add} --client-id {oauth.client_id} --callback-port 3118 kube-power {address}")
+    return {"address": address, "oauth": oauth, "commands": commands}

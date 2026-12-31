@@ -10,6 +10,7 @@ from kube_power.config import (
     ArgocdSettings,
     AuthSettings,
     ClusterOverride,
+    McpOauthSettings,
     NotificationTarget,
     PrometheusSettings,
     ScheduleRule,
@@ -165,6 +166,31 @@ def test_api_tab(secret_dir, tmp_path):
     rows = re.findall(r"<strong>(\w+)</strong>.*?</svg>([^<]+)</span>", page, re.S)
     assert rows == [("homepage", "valide"), ("old", "expirée"), ("odd", "mauvais format"), ("lost", "clé absente")]
     assert "2020-01-31" in page and "jamais" in page
+
+
+def test_mcp_on_the_api_tab(secret_dir):
+    settings = _settings()
+    settings.auth = AuthSettings(enabled=True, secret_dir=str(secret_dir))
+    c, _ = _client(settings)
+    with c:
+        page = _main(c.get("/administration?tab=api", auth=ADMIN).text)
+        assert "Serveur MCP" in page and "mcp.enabled" in page and "claude mcp add" not in page
+    settings.mcp.enabled = True
+    c, _ = _client(settings)
+    with c:
+        page = _main(c.get("/administration?tab=api", auth=ADMIN).text)
+        assert "<code>http://testserver/mcp</code>" in page and "désactivé" in page and "--client-id" not in page
+        assert "claude mcp add --transport http kube-power http://testserver/mcp --header" in page
+    settings.auth.url = "https://kp.example.com"
+    settings.auth.oidc.issuer = "https://idp/ui/"
+    settings.mcp.oauth = McpOauthSettings(enabled=True, client_id="kp-mcp", issuer="https://idp/mcp/")
+    c, _ = _client(settings)
+    with c:
+        page = _main(c.get("/administration?tab=api", auth=ADMIN).text)
+        assert "https://idp/mcp/" in page and "lecture seule" in page
+        assert "--client-id kp-mcp --callback-port 3118 kube-power https://kp.example.com/mcp" in page
+        settings.mcp.oauth.power = True
+        assert "lecture seule" not in _main(c.get("/administration?tab=api", auth=ADMIN).text)
 
 
 def test_every_section_and_tab_has_its_text():

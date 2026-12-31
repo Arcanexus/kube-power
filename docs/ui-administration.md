@@ -30,8 +30,12 @@ or used is listed with the reason. See [clusters](clusters.md).
 
 ## API
 
+![API](images/administration-api.png)
+
 The link to the [API](api.md) reference and, with the login on, the keys of `auth.apiKeys`: name, role, expiration, and whether each one is
 **valid**, **expired**, in the **wrong format** or its **key missing**, never the key itself. See [authentication](authentication.md).
+
+Then the [MCP server](mcp.md): whether it is on, its address, whether OAuth 2 is on and only reads, and the command that adds it to Claude Code.
 
 ## Logs
 
