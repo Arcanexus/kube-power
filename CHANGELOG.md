@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **MCP server** on `/mcp` (`config.mcp.enabled`, off by default): an AI such as Claude reads the apps, clusters, nodes, schedules and
-  history with an API key, and sees what the role of the key sees. Needs the login, and is not in the arm/v7 image.
+  history with an API key, and sees what the role of the key sees. With the `power` permission, it also turns apps off and on. Needs the login, and is not in the arm/v7 image.
 
 ## [1.2.1] - 2026-12-28
 

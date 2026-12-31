@@ -6,13 +6,21 @@ import logging
 import httpx
 import pytest
 
+from kube_power import annotations as ann
 from kube_power.config import ApiKey, McpSettings, RoleSettings, Settings, check_mcp, load_settings
-from test_api import FakeHistory, _client, _settings
+from test_api import FakeHistory, HoldExecutor, _app, _client, _settings, _sources
 from test_config import _write
 
 KEYS = {name: f"kp_{name}" + "x" * 40 for name in ("reader", "operator", "lab", "old")}
 META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}
 JSON = {"Accept": "application/json, text/event-stream"}
+
+
+@pytest.fixture(autouse=True)
+def _reset_executor():
+    HoldExecutor.runs, HoldExecutor.gate = [], None
+    yield
+    HoldExecutor.runs, HoldExecutor.gate = [], None  # the gate belongs to the event loop of the test
 
 
 @pytest.fixture
@@ -220,3 +228,81 @@ def test_the_key_is_never_logged(client, caplog):
     with caplog.at_level(logging.DEBUG):
         call(client, "list_apps")
     assert KEYS["reader"] not in caplog.text
+
+
+ACTIONS = {"stop_app", "start_app"}
+
+
+def test_actions_need_the_power_permission(client, caplog):
+    assert "plan_action" in names(client) and not names(client) & ACTIONS
+    assert names(client, "operator") >= ACTIONS
+    with caplog.at_level(logging.WARNING):
+        for tool in ACTIONS:
+            text, error = call(client, tool, cluster="k3s", app="immich")
+            assert error and text == f"permission power needed for {tool}"
+    assert "reader (readonly) not allowed to call stop_app" in caplog.text
+    assert HoldExecutor.runs == []
+
+
+def test_actions_say_what_they_are(client):
+    tools = {t["name"]: t["annotations"] for t in rpc(client, "tools/list", key="operator")["tools"]}
+    assert tools["plan_action"]["readOnlyHint"] is True
+    for name in ACTIONS:
+        assert tools[name]["readOnlyHint"] is False and tools[name]["destructiveHint"] is (name == "stop_app")
+
+
+def test_plan_action(client):
+    plan, _ = call(client, "plan_action", cluster="k3s", app="immich")
+    assert plan["action"] == "stop" and plan["blockers"] == [] and plan["losesData"] is False
+    assert {"action": "scale", "target": "Deployment immich/immich", "value": 0} in plan["steps"]
+    plan, _ = call(client, "plan_action", cluster="k3s", app="argocd")
+    assert plan["steps"] == [] and "no switch" in plan["blockers"][0]
+    assert call(client, "plan_action", cluster="k3s", app="nope")[1]
+    assert HoldExecutor.runs == []
+
+
+def test_stop_then_ask_again(client):
+    assert call(client, "stop_app", "operator", cluster="k3s", app="immich") == ({"state": "stopping"}, False)
+    (run,) = HoldExecutor.runs
+    assert run[:2] == ("k3s", "immich") and run[3] == "operator"  # the name of the key, for the history
+    text, error = call(client, "stop_app", "operator", cluster="k3s", app="immich")
+    assert error and text.endswith("an action is already running")
+    assert len(HoldExecutor.runs) == 1
+
+
+def test_start(settings):
+    sources = _sources()
+    sources["k3s"].objects["Application"][0] = _app("immich", "immich", annotations={ann.STATE: "off", ann.BY: "alex"})
+    c, _ = _client(settings, sources)
+    with c:
+        assert call(c, "plan_action", cluster="k3s", app="immich")[0]["action"] == "start"
+        # already there: said, and nothing runs
+        already = {"state": "off", "note": "already off, nothing to do"}
+        assert call(c, "stop_app", "operator", cluster="k3s", app="immich") == (already, False)
+        assert call(c, "start_app", "operator", cluster="lab", app="web")[0]["state"] == "on"
+        assert HoldExecutor.runs == []
+        assert call(c, "start_app", "operator", cluster="k3s", app="immich") == ({"state": "starting"}, False)
+        assert len(HoldExecutor.runs) == 1
+
+
+def test_a_refusal_gives_its_reason(settings):
+    c, _ = _client(settings, _sources(job_running=True))
+    with c:
+        for app, reason in (("argocd", "no switch"), ("n8n", "1 job running"), ("nope", "unknown app nope on k3s")):
+            text, error = call(c, "stop_app", "operator", cluster="k3s", app=app)
+            assert error and reason in text
+        text, error = call(c, "stop_app", "lab", cluster="k3s", app="immich")
+        assert error and "not visible" in text
+        assert HoldExecutor.runs == []
+
+
+def test_an_app_that_loses_data_needs_a_confirmation(settings):
+    settings.loses_data = ["imm*"]
+    c, _ = _client(settings)
+    with c:
+        assert call(c, "plan_action", cluster="k3s", app="immich")[0]["losesData"] is True
+        text, error = call(c, "stop_app", "operator", cluster="k3s", app="immich")
+        assert error and "loses data" in text and "confirm_data_loss" in text and "ask" in text.lower()
+        assert HoldExecutor.runs == []
+        said, error = call(c, "stop_app", "operator", cluster="k3s", app="immich", confirm_data_loss=True)
+        assert not error and said == {"state": "stopping"}
