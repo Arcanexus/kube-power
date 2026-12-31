@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -21,6 +22,8 @@ from kube_power.config import (
     check_mcp,
     load_settings,
 )
+from kube_power.oidc import OidcError, OidcUnreachable
+from kube_power.web.oauth import TokenChecker
 from test_api import HoldExecutor, _client, _settings
 from test_config import _write
 from test_mcp import JSON, KEYS, message
@@ -247,6 +250,50 @@ def test_new_keys_of_the_provider(client, idp, monkeypatch):
     assert keys.call_count == read + 1
 
 
+async def test_the_provider_is_asked_once_whatever_is_sent(settings):
+    """Nobody logs in to send a token: junk must not make kube-power call the provider again and again."""
+    checker = TokenChecker(settings.auth, settings.mcp.oauth)
+
+    async def slow(_request):
+        await asyncio.sleep(0.02)
+        return httpx.Response(200, json=jwks("one"))
+
+    with respx.mock() as mock:
+        discovery, keys = mock.get(DISCOVERY).respond(json=METADATA), mock.get(JWKS).mock(side_effect=slow)
+        found = await asyncio.gather(*(checker.user(token("forged")) for _ in range(20)), return_exceptions=True)
+        assert {type(e) for e in found} == {OidcError}
+        assert (discovery.call_count, keys.call_count) == (1, 1)
+
+
+async def test_a_provider_that_fails_is_left_alone_for_a_while(settings, monkeypatch):
+    checker, now = TokenChecker(settings.auth, settings.mcp.oauth), time.monotonic()
+    with respx.mock(assert_all_called=False) as mock:
+        discovery = mock.get(DISCOVERY).respond(500)
+        mock.get(JWKS).respond(json=jwks("one"))
+        for _ in range(5):
+            with pytest.raises(OidcUnreachable):
+                await checker.user(token())
+        assert discovery.call_count == 1
+        discovery.respond(json=METADATA)
+        monkeypatch.setattr("kube_power.web.oauth.time.monotonic", lambda: now + 11)
+        assert (await checker.user(token())).roles
+        # down again when the keys are due: the ones it has still tell who is who
+        discovery.respond(500)
+        monkeypatch.setattr("kube_power.web.oauth.time.monotonic", lambda: now + 7200)
+        assert (await checker.user(token())).roles
+
+
+def test_a_token_the_provider_revoked(client, idp):
+    idp.get(USERINFO).respond(401)
+    r = ask(client, token(groups=None))
+    assert r.status_code == 401 and 'error="invalid_token"' in r.headers["www-authenticate"]
+
+
+def test_a_groups_claim_that_is_not_a_list(client):
+    assert ask(client, token(groups=5)).status_code == 403
+    assert ask(client, token(groups="ops")).status_code == 200
+
+
 def test_groups_from_the_userinfo_endpoint(client, idp):
     info = idp.get(USERINFO).respond(json={"sub": "u1", "groups": ["ops"]})
     bearer = token(groups=None)
@@ -271,6 +318,7 @@ def test_settings(tmp_path):
         ({}, "mcp.oauth.clientId is required"),
         ({"clientId": "ui"}, "a client of its own"),
         ({"clientId": "ai", "power": "yes"}, "mcp.oauth.power: expected true or false"),
+        ({"clientId": "ai", "enabled": "false"}, "mcp.oauth.enabled: expected true or false"),
         ({"clientId": "ai", "issuer": "idp"}, "mcp.oauth.issuer: expected a URL"),
     ):
         with pytest.raises(ValueError, match=message_):

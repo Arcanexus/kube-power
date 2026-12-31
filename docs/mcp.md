@@ -72,7 +72,7 @@ auth:
 
 kube-power checks the signature of each token with the keys of the provider, its issuer, its date, and that it was made for `clientId`. These
 tokens only open `/mcp`, not the API. Someone removed from a group keeps their role until their token ends. When the provider does not answer,
-these logins get a 503, and the API keys go on.
+the logins kube-power cannot check get a 503, and the API keys go on.
 
 ## Tools
 
