@@ -21,6 +21,10 @@ same thing.
 | `config.historySize` | `100` | Actions kept in the `kube-power-history` ConfigMap |
 | `config.trustedProxies` | private networks | Addresses whose `X-Forwarded-*` headers are believed, see [configuration](configuration.md#trusted-proxies) |
 | `config.mcp.enabled` | `false` | MCP server on `/mcp`, for an AI, see [MCP](mcp.md). Needs `auth.enabled`; not in the arm/v7 image |
+| `config.mcp.oauth.enabled` | `false` | OAuth 2 login on `/mcp` with the provider of `auth.oidc`, besides the API keys, see [MCP](mcp.md#log-in-with-oauth-2). Needs `auth.url` |
+| `config.mcp.oauth.clientId` | `""` | Its client in the provider, public, not the one of `auth.oidc` |
+| `config.mcp.oauth.issuer` | `""` | Its issuer, when it is not `auth.oidc.issuer` (Authentik) |
+| `config.mcp.oauth.power` | `false` | `true`: these logins may also turn apps off and on, when the role of the person allows it |
 | `config.schedules.timezone` | `Europe/Paris` | Time zone of the schedule rules |
 | `config.schedules.rules` | `[]` | Stops and starts at given times, see [schedules](schedules.md) |
 | `config.clusters.argocd.namespace` / `.url` | `argocd` / `""` | Where the Applications live, and the Argo CD UI each app links to |

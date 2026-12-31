@@ -5,7 +5,7 @@ memory does it free?", "turn immich off". kube-power serves it on `/mcp`, with t
 
 ## Turn it on
 
-It is off by default, and needs the login and an [API key](authentication.md#api-keys):
+It is off by default, and needs the login and an [API key](authentication.md#api-keys), or [OAuth 2](#log-in-with-oauth-2):
 
 ```yaml
 config:
@@ -33,8 +33,46 @@ The address is `https://kube-power.example.com/mcp` (streamable HTTP), with the 
 claude mcp add --transport http kube-power https://kube-power.example.com/mcp --header "X-API-Key: $KEY"
 ```
 
-Only an API key opens `/mcp`: neither the session of a browser, nor the password of an account, nor the anonymous role. A key in the address
+Only an API key, or a login of [OAuth 2](#log-in-with-oauth-2), opens `/mcp`: neither the session of a browser, nor the password of an account, nor the anonymous role. A key in the address
 is never read.
+
+## Log in with OAuth 2
+
+Some clients, such as claude.ai, take no API key: they send you to a login page. With `config.mcp.oauth`, it is the one of your
+[single sign-on](authentication.md#single-sign-on-oidc), and the AI works in your name, with the role your groups give you.
+
+Create a second client in the provider, not the one of the UI: public, with PKCE, and the addresses the client comes back to:
+`https://claude.ai/api/mcp/auth_callback` for claude.ai, `http://localhost:3118/callback` for Claude Code (any free port). Then:
+
+```yaml
+config:
+  mcp:
+    enabled: true
+    oauth:
+      enabled: true
+      clientId: kube-power-mcp
+      issuer: https://authentik.example.com/application/o/kube-power-mcp/ # only when it is not the one of auth.oidc
+      power: false # true: may also turn apps off and on
+auth:
+  url: https://kube-power.example.com/
+  oidc:
+    issuer: https://authentik.example.com/application/o/kube-power/
+    adminGroups: [homelab-admins]
+    defaultRole: "" # someone in none of the groups is refused
+```
+
+- **Claude Code**: `claude mcp add --transport http --client-id kube-power-mcp --callback-port 3118 kube-power https://kube-power.example.com/mcp`,
+  then `/mcp` to log in.
+- **claude.ai**: add a custom connector with the same address, and the client ID in its advanced settings. Its servers call kube-power and the
+  provider themselves: both must be reachable from the internet (from `160.79.104.0/21` at least). Claude Code only needs your network.
+- **Authentik**: each application has its own issuer, so `issuer` is needed. Give the provider a signing key (without one, its tokens are
+  refused), and the scopes `openid`, `profile`, `email` and `offline_access`: without the last one, you log in again at each token, after 5 minutes
+  by default.
+- The Dex of the chart does not work with it: use an API key.
+
+kube-power checks the signature of each token with the keys of the provider, its issuer, its date, and that it was made for `clientId`. These
+tokens only open `/mcp`, not the API. Someone removed from a group keeps their role until their token ends. When the provider does not answer,
+the logins kube-power cannot check get a 503, and the API keys go on.
 
 ## Tools
 
@@ -73,4 +111,5 @@ auth:
 - An app of [`losesData`](configuration.md#apps-that-lose-data) is refused until the AI calls again with `confirm_data_loss`. It is told to ask
   you first, but kube-power cannot check that it did.
 - Most clients ask you before they call a tool that is not read only. Keep that question for `stop_app`.
-- The history and the logs show the name of the key.
+- With OAuth 2, set `power: true` in `config.mcp.oauth`: without it, even an administrator only reads through the AI.
+- The history and the logs show the name of the key, or of the person followed by `(MCP)`.

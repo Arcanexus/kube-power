@@ -11,11 +11,13 @@ something, and the refusals, are logged with their name.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import secrets
 import time
 from contextvars import ContextVar
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, quote
 
 from fastapi import FastAPI, Request
@@ -23,16 +25,19 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from kube_power.auth import COOKIE, Authenticator, User
 from kube_power.config import PERMISSIONS
-from kube_power.oidc import OidcClient, OidcError, pkce
+from kube_power.oidc import OidcClient, OidcError, OidcUnreachable, pkce
 from kube_power.web.i18n import t
 from kube_power.web.security import LOGIN_BODY, read_body
+
+if TYPE_CHECKING:
+    from kube_power.web.oauth import TokenChecker
 
 log = logging.getLogger(__name__)
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Reached without a session: probes, static files, the login page itself.
-OPEN_PATHS = ("/healthz", "/readyz", "/login", "/auth/", "/api/dex/", "/static/")
-MCP_PATH = "/mcp"  # opened by an API key only: neither a session, Basic auth nor the anonymous role
+OPEN_PATHS = ("/healthz", "/readyz", "/login", "/auth/", "/api/dex/", "/static/", "/.well-known/")
+MCP_PATH = "/mcp"  # opened by an API key or an OAuth token: neither a session, Basic auth nor the anonymous role
 OIDC_COOKIE = "kube_power_oidc"  # state of a login with the provider, while the user is there
 OIDC_LOGIN_TIME = 600  # seconds to log in with the provider
 FAILED_LOGIN_DELAY = 1.0  # seconds: slows down password guessing, with auth.Throttle
@@ -140,7 +145,28 @@ async def failed_login(auth: Authenticator, name: str, address: str) -> None:
     await asyncio.sleep(FAILED_LOGIN_DELAY)
 
 
-def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None) -> None:
+async def mcp_user(key: str, auth: Authenticator, tokens: TokenChecker | None) -> tuple[User | None, Response | None]:
+    """The caller of /mcp from an API key or an OAuth token (`tokens`: OAuth is on), or the answer that refuses it."""
+    if key.startswith("kp_") or (key and tokens is None):
+        user, refused = auth.from_api_key(key)
+        return user, None if user else JSONResponse({"detail": refused}, 401)
+    if tokens is None:
+        return None, JSONResponse({"detail": "API key required: X-API-Key or Authorization: Bearer"}, 401)
+    if not key:
+        detail = "login required: OAuth, or an API key (X-API-Key or Authorization: Bearer)"
+        return None, JSONResponse({"detail": detail}, 401, {"WWW-Authenticate": tokens.challenge()})
+    try:
+        user = await tokens.user(key)
+    except OidcUnreachable as exc:
+        return None, JSONResponse({"detail": str(exc)}, 503)
+    except OidcError as exc:
+        return None, JSONResponse({"detail": str(exc)}, 401, {"WWW-Authenticate": tokens.challenge("invalid_token")})
+    if not user.roles:  # a new login would not change it: no 401
+        return None, JSONResponse({"detail": f"{user.name} is in none of the groups allowed in kube-power"}, 403)
+    return user, None
+
+
+def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None, tokens: TokenChecker | None = None) -> None:
     from kube_power.web.templating import templates  # the layout and its assets
 
     settings = auth.settings
@@ -174,10 +200,14 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         path = request.url.path
         opened = path.startswith(OPEN_PATHS) or (path == "/metrics" and settings.metrics_public)
         refused = ""
-        if key := api_key_of(request):  # a key given: no fallback to a session or the anonymous role
+        if is_mcp(path):
+            user, answer = await mcp_user(api_key_of(request), auth, tokens)
+            if answer is not None:
+                reason = json.loads(answer.body)["detail"]
+                log.warning("%s %s from %s refused: %s", request.method, path, _client(request), reason)
+                return answer
+        elif key := api_key_of(request):  # a key given: no fallback to a session or the anonymous role
             user, refused = auth.from_api_key(key)
-        elif is_mcp(path):
-            user, refused = None, "API key required: X-API-Key or Authorization: Bearer"
         elif (user := session_of(request)) is None:
             blocked = False
             if not opened:  # the Basic auth sent to Dex is the one of its own clients

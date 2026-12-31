@@ -7,8 +7,8 @@ config="$(mktemp -d)"
 key="kp_$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 cat > "$config/config.yaml" <<'YAML'
 clusters: {inCluster: false}
-auth: {enabled: true, apiKeys: [{name: ci, keyEnv: CI_KEY}]}
-mcp: {enabled: true}
+auth: {enabled: true, url: "https://kp.test/", apiKeys: [{name: ci, keyEnv: CI_KEY}], oidc: {issuer: "https://idp.test", clientId: ui}}
+mcp: {enabled: true, oauth: {enabled: true, clientId: ai}}
 YAML
 chmod -R a+rX "$config"
 

@@ -37,6 +37,10 @@ class OidcError(Exception):
     """Why a login with the provider failed, said to the user and logged."""
 
 
+class OidcUnreachable(OidcError):
+    """The provider does not answer, or not as expected: nothing is known about the login."""
+
+
 def _http_error(what: str, resp: httpx.Response) -> str:
     """`<what>: HTTP 400 Bad Request (invalid_client: <description>)`, with the OAuth error the provider gives."""
     message = f"{what}: HTTP {resp.status_code} {resp.reason_phrase}".rstrip()
@@ -74,17 +78,20 @@ def jwt_claims(token: str) -> dict:
 
 
 class OidcClient:
-    def __init__(self, settings: AuthSettings, transport: httpx.AsyncBaseTransport | None = None):
+    def __init__(
+        self, settings: AuthSettings, transport: httpx.AsyncBaseTransport | None = None, setting: str = "auth.oidc.issuer"
+    ):
         self.settings = settings
         self.oidc = settings.oidc
+        self.setting = setting  # the one that names the issuer, for the messages
         self.redirect_uri = settings.url.rstrip("/") + "/auth/callback"
         self._transport = transport
         self._metadata: dict | None = None
         self._metadata_at = 0.0
         if self.oidc.issuer.startswith("http://"):
             log.warning(
-                "auth.oidc.issuer %s is plain http: the ID tokens are trusted as the provider sends them, use https "
-                "outside a cluster network",
+                "%s %s is plain http: what the provider sends is trusted as it comes, use https outside a cluster network",
+                self.setting,
                 self.oidc.issuer,
             )
 
@@ -112,21 +119,21 @@ class OidcClient:
             async with self._client() as client:
                 resp = await client.get(url)
         except httpx.HTTPError as exc:
-            raise OidcError(f"cannot reach the provider at {url}: {exc!r}") from exc
+            raise OidcUnreachable(f"cannot reach the provider at {url}: {exc!r}") from exc
         if resp.status_code != 200:
-            raise OidcError(_http_error(f"cannot read the provider metadata at {url}", resp))
+            raise OidcUnreachable(_http_error(f"cannot read the provider metadata at {url}", resp))
         try:
             metadata = resp.json()
         except ValueError as exc:
-            raise OidcError(f"the provider metadata at {url} is not JSON") from exc
+            raise OidcUnreachable(f"the provider metadata at {url} is not JSON") from exc
         if metadata.get("issuer", "").rstrip("/") != self.oidc.issuer.rstrip("/"):
-            raise OidcError(
+            raise OidcUnreachable(
                 f"the provider says its issuer is {metadata.get('issuer')!r}, not {self.oidc.issuer!r}: "
-                "copy it exactly into auth.oidc.issuer"
+                f"copy it exactly into {self.setting}"
             )
         if self.oidc.provider_url:  # the browser goes to the issuer, kube-power to the provider URL
             issuer, internal = self.oidc.issuer.rstrip("/"), self.oidc.provider_url.rstrip("/")
-            for key in ("token_endpoint", "userinfo_endpoint"):
+            for key in ("token_endpoint", "userinfo_endpoint", "jwks_uri"):
                 if str(metadata.get(key, "")).startswith(issuer):
                     metadata[key] = internal + metadata[key][len(issuer) :]
         self._metadata, self._metadata_at = metadata, time.monotonic()
