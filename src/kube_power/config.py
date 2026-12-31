@@ -376,6 +376,13 @@ class NotificationsSettings:
 
 
 @dataclass
+class McpSettings:
+    """The MCP server on /mcp, for an AI (web/mcp.py). Needs the login: a caller is known by its API key."""
+
+    enabled: bool = False
+
+
+@dataclass
 class Settings:
     logs: LogsSettings = field(default_factory=LogsSettings)
     # Names of Applications that never get a switch, added to argocd and kube-power.
@@ -399,6 +406,7 @@ class Settings:
     trusted_proxies: list[str] = field(default_factory=lambda: list(PRIVATE_NETWORKS))
     clusters: ClustersSettings = field(default_factory=ClustersSettings)
     auth: AuthSettings = field(default_factory=AuthSettings)
+    mcp: McpSettings = field(default_factory=McpSettings)
 
 
 def _camel_to_snake(name: str) -> str:
@@ -450,6 +458,7 @@ def load_settings(path: str | None = None) -> Settings:
     check_schedules(settings.schedules)
     check_notifications(settings.notifications)
     check_auth(settings.auth)
+    check_mcp(settings)
     return settings
 
 
@@ -674,3 +683,10 @@ def check_auth(auth: AuthSettings) -> None:
         raise ValueError("auth.dexUrl: set auth.oidc.issuer to <auth.url>api/dex, the issuer of that Dex")
     if auth.enabled and not names and not oidc.issuer:
         raise ValueError("auth.enabled: no account to log in with, keep auth.admin, add auth.users or set auth.oidc")
+
+
+def check_mcp(settings: Settings) -> None:
+    if not isinstance(settings.mcp.enabled, bool):
+        raise ValueError("mcp.enabled: expected true or false, without quotes")
+    if settings.mcp.enabled and not settings.auth.enabled:
+        raise ValueError("mcp.enabled needs auth.enabled: /mcp is opened by an API key of auth.apiKeys")

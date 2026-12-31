@@ -22,6 +22,8 @@ timeouts:
 historySize: 100               # actions kept in the kube-power-history ConfigMap
 trustedProxies: [127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, "::1/128", "fc00::/7"]
                                # whose X-Forwarded-* headers are believed, see below
+mcp:
+  enabled: false               # MCP server on /mcp, for an AI: needs auth.enabled, see the MCP page
 schedules:                     # stops and starts at given times, see the Schedules page
   timezone: Europe/Paris
   rules: []                    # name, action (stop, start), cron or at, until, timezone, apps, categories, clusters, force, paused

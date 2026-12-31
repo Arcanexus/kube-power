@@ -30,6 +30,18 @@ from kube_power.web.login import add_login
 from kube_power.web.security import add_api_docs, add_security_headers
 
 
+def _add_mcp(app: FastAPI):
+    """The MCP server, whose SDK is only loaded when it is on."""
+    try:
+        from kube_power.web.mcp import add_mcp
+    except ModuleNotFoundError as exc:
+        raise ValueError(
+            f"mcp.enabled: the MCP SDK is not installed ({exc}). The arm/v7 image has none: run kube-power on an amd64 or arm64 "
+            "node, or set mcp.enabled to false"
+        ) from exc
+    return add_mcp(app)
+
+
 def create_app(
     settings: Settings,
     cache: StateCache,
@@ -44,6 +56,8 @@ def create_app(
     notifier = Notifier(settings.notifications, settings.auth.url)
     actions = Actions(cache, settings, executor or (lambda ops: PowerExecutor(ops, history=history)), notifier.add)
 
+    mcp = None  # the server of /mcp, made below
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         loops = [asyncio.create_task(cache.run())] if background else []
@@ -51,7 +65,8 @@ def create_app(
             loops.append(asyncio.create_task(Scheduler(settings, cache, actions, history).run()))
         if background and settings.notifications.targets:
             loops.append(asyncio.create_task(notifier.run()))
-        yield
+        async with mcp.session_manager.run() if mcp else contextlib.nullcontext():
+            yield
         for running in [*loops, *actions.tasks]:
             running.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -66,6 +81,8 @@ def create_app(
     app.include_router(api.router)
     ui.mount(app)
     add_api_docs(app)
+    if settings.mcp.enabled:
+        mcp = _add_mcp(app)
     # first, so the closest to the pages: it knows their size. It leaves the live events alone
     app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
     add_csrf_protection(app)

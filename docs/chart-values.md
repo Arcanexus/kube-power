@@ -8,7 +8,7 @@ same thing.
 
 | Value | Default | Description |
 | --- | --- | --- |
-| `image.repository` | `ghcr.io/arcanexus/kube-power` | Image (amd64, arm64, arm/v7) |
+| `image.repository` | `ghcr.io/arcanexus/kube-power` | Image (amd64, arm64, arm/v7; the arm/v7 one has no [MCP server](mcp.md)) |
 | `image.tag` / `image.pullPolicy` | chart `appVersion` / `IfNotPresent` | Image tag (also the version shown by the UI) |
 | `replicaCount` | `1` | Keep 1: an action runs in the pod that received it (`Recreate` strategy) |
 | `serviceAccount.create` / `.name` / `.annotations` | `true` / `""` / `{}` | ServiceAccount of the pod |
@@ -20,6 +20,7 @@ same thing.
 | `config.timeouts.stop` / `.start` | `5m` / `10m` | Until the last pod is gone / until Healthy (and Synced, if it was at stop) |
 | `config.historySize` | `100` | Actions kept in the `kube-power-history` ConfigMap |
 | `config.trustedProxies` | private networks | Addresses whose `X-Forwarded-*` headers are believed, see [configuration](configuration.md#trusted-proxies) |
+| `config.mcp.enabled` | `false` | MCP server on `/mcp`, for an AI, see [MCP](mcp.md). Needs `auth.enabled`; not in the arm/v7 image |
 | `config.schedules.timezone` | `Europe/Paris` | Time zone of the schedule rules |
 | `config.schedules.rules` | `[]` | Stops and starts at given times, see [schedules](schedules.md) |
 | `config.clusters.argocd.namespace` / `.url` | `argocd` / `""` | Where the Applications live, and the Argo CD UI each app links to |

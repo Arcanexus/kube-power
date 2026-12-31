@@ -10,3 +10,5 @@ PyYAML==6.0.5
 cronsim==2.9
 tzdata==2026.6
 prometheus-client==0.27.0
+# MCP server (/mcp). The Dockerfile leaves it out of the arm/v7 image: cryptography, cffi and rpds-py have no wheel for it
+mcp==2.4.1

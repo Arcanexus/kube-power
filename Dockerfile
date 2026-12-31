@@ -27,13 +27,15 @@ RUN set -eu; \
     # PyYAML has no arm/v7 wheel: build its pure Python version (no C extension, works on any CPU)
     PYYAML_FORCE_LIBYAML=0 pip wheel --no-deps --no-binary pyyaml --wheel-dir /tmp/wheels \
         "$(grep -i '^pyyaml==' /tmp/requirements.txt)"; \
+    # the MCP SDK needs cryptography, cffi and rpds-py, which have no arm/v7 wheel: mcp.enabled is refused there
+    [ "$arch" != armv7l ] || sed -i '/^mcp==/d' /tmp/requirements.txt; \
     pip install --target "${site}" --only-binary=:all: --find-links /tmp/wheels \
         --python-version "${pyver}" --implementation cp --abi "cp$(echo "${pyver}" | tr -d .)" \
         --platform "musllinux_1_2_${arch}" --platform "musllinux_1_1_${arch}" \
         -r /tmp/requirements.txt; \
-    # kubernetes ships an asyncio client kube-power does not use (~65 MB with the aiohttp stack)
+    # kubernetes ships an asyncio client kube-power does not use (~65 MB with the aiohttp stack); attrs stays, for the MCP SDK
     rm -rf "${site}/kubernetes/aio" "${site}/bin"; \
-    for pkg in aiohttp aiohttp_retry aiohappyeyeballs aiosignal attr attrs frozenlist multidict propcache yarl; do \
+    for pkg in aiohttp aiohttp_retry aiohappyeyeballs aiosignal frozenlist multidict propcache yarl; do \
         rm -rf "${site}/${pkg}" "${site}/${pkg}"-*.dist-info; \
     done; \
     find "${site}/kubernetes" -depth \( -name test -o -name '*_test.py' \) -exec rm -rf {} +

@@ -149,7 +149,10 @@ def test_chart_config_roundtrip(tmp_path):
     # defaults render too
     docs = render(tmp_path, {})
     path.write_text(docs[("ConfigMap", "kp-kube-power")]["data"]["config.yaml"])
-    assert load_settings(str(path)).auth.enabled
+    assert load_settings(str(path)).auth.enabled and not load_settings(str(path)).mcp.enabled
+    docs = render(tmp_path, {"config": {"mcp": {"enabled": True}}})
+    path.write_text(docs[("ConfigMap", "kp-kube-power")]["data"]["config.yaml"])
+    assert load_settings(str(path)).mcp.enabled
     resources = pod_spec(docs)["containers"][0]["resources"]
     assert resources == {"requests": {"cpu": "50m", "memory": "96Mi"}, "limits": {"memory": "256Mi"}}
 
