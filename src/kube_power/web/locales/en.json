@@ -328,6 +328,7 @@
   "admin.section.notifications": "Notifications",
   "admin.section.clusters": "Clusters",
   "admin.section.auth": "Login and roles",
+  "admin.section.mcp": "MCP server",
   "admin.state": "State",
   "admin.reachable": "reachable",
   "admin.unreachable": "unreachable",

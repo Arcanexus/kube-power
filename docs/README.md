@@ -32,6 +32,7 @@ saving their replicas on them; starting puts everything back and turns auto-sync
 - [Configuration](configuration.md): every setting
 - [Chart values](chart-values.md)
 - [API](api.md)
+- [MCP](mcp.md): let an AI such as Claude look at the apps
 - [Permissions](permissions.md): the Kubernetes permissions kube-power uses, one by one
 
 ## Help

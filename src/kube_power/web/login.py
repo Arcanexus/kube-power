@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Reached without a session: probes, static files, the login page itself.
 OPEN_PATHS = ("/healthz", "/readyz", "/login", "/auth/", "/api/dex/", "/static/")
+MCP_PATH = "/mcp"  # opened by an API key only: neither a session, Basic auth nor the anonymous role
 OIDC_COOKIE = "kube_power_oidc"  # state of a login with the provider, while the user is there
 OIDC_LOGIN_TIME = 600  # seconds to log in with the provider
 FAILED_LOGIN_DELAY = 1.0  # seconds: slows down password guessing, with auth.Throttle
@@ -47,10 +48,16 @@ ACTION_PATHS = [
 ]
 
 
+def is_mcp(path: str) -> bool:
+    return path.rstrip("/") == MCP_PATH
+
+
 def required_permissions(method: str, path: str, query) -> tuple[str, ...]:
     """What a request needs besides a login: nothing for the pages and reads, `power` to stop and start an app,
     `settings` for the Administration page and to test the notifications, `logs` for its Logs tab and the API of the
     logs, every permission (admin) for any other change."""
+    if is_mcp(path):  # reading takes a POST too: each tool checks what it needs
+        return ()
     if method not in SAFE_METHODS:
         if path in ("/logout", "/login"):
             return ()
@@ -169,6 +176,8 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         refused = ""
         if key := api_key_of(request):  # a key given: no fallback to a session or the anonymous role
             user, refused = auth.from_api_key(key)
+        elif is_mcp(path):
+            user, refused = None, "API key required: X-API-Key or Authorization: Bearer"
         elif (user := session_of(request)) is None:
             blocked = False
             if not opened:  # the Basic auth sent to Dex is the one of its own clients
@@ -197,7 +206,7 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
             return JSONResponse({"detail": f"permission {', '.join(missing)} needed"}, status_code=403)
         if request.method not in SAFE_METHODS and path != "/logout":
             # a stop or a start has its own line (actions.py), with the app
-            level = logging.DEBUG if ACTION_PATHS[0][0].fullmatch(path) else logging.INFO
+            level = logging.DEBUG if ACTION_PATHS[0][0].fullmatch(path) or is_mcp(path) else logging.INFO
             log.log(level, "%s (%s): %s %s", user.name, user.role, request.method, path, extra={"user": user.name})
         return await call_next(request)
 

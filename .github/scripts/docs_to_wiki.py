@@ -51,6 +51,7 @@ PAGES: list[tuple[str, list[tuple[str, str]]]] = [
         ("configuration.md", "Configuration"),
         ("chart-values.md", "Chart-values"),
         ("api.md", "API"),
+        ("mcp.md", "MCP"),
         ("permissions.md", "Permissions"),
     ]),
     ("Help", [

@@ -70,6 +70,19 @@ jobs:
           flavor: |
             latest=auto
 
+      - name: Build the amd64 image alone, to start it
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: kube-power:check
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+
+      - name: Check that it serves MCP
+        run: .github/scripts/check_image.sh kube-power:check
+
       - name: Build and push Docker image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

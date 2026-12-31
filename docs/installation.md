@@ -6,7 +6,7 @@ annotations, the history ConfigMap `kube-power-history`, the auth Secret and Kub
 
 ## Requirements
 
-- Kubernetes nodes on amd64, arm64 or arm/v7.
+- Kubernetes nodes on amd64, arm64 or arm/v7 (without the [MCP server](mcp.md) on arm/v7).
 - Argo CD 3.1 or later, in the cluster or in a central cluster ([clusters](clusters.md)).
 - Optional: metrics-server for the current CPU, Prometheus for the current memory (RSS) and the 7-day peaks.
 
