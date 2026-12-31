@@ -262,7 +262,7 @@ def mount(app: FastAPI) -> None:
             lowest = LEVELS.index(settings.logs.level.upper())
             context.update(lines=administration.log_lines(request), levels=LEVELS[lowest:], kept=KEPT)
         else:
-            context["api_keys"] = administration.api_keys(request)
+            context.update(api_keys=administration.api_keys(request), mcp=administration.mcp(request))
         return _page(request, "administration.html", "administration", cluster, **context)
 
     @app.get("/api/logs/lines", include_in_schema=False)

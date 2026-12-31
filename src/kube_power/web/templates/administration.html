@@ -67,5 +67,16 @@
 </table>
 </div>
 {% else %}<p class="hint">{{ t("admin.no_key" if login_enabled else "admin.login_off") }} <a href="https://github.com/Arcanexus/kube-power/wiki/Authentication" target="_blank" rel="noopener">{{ t("about.docs") }}</a></p>{% endif %}
+<h2 id="mcp">{{ t("admin.section.mcp") }}</h2>
+<p>{{ t("admin.mcp_what") }} <a href="https://github.com/Arcanexus/kube-power/wiki/MCP" target="_blank" rel="noopener">{{ t("about.docs") }}</a></p>
+{% if mcp %}
+<article class="settings" aria-labelledby="mcp">
+  <dl>
+    <div><dt>{{ t("admin.mcp_address") }}</dt><dd><code>{{ mcp.address }}</code></dd></div>
+    <div><dt>OAuth 2</dt><dd>{% if mcp.oauth.enabled %}<span>{{ mcp.oauth.issuer }}</span><span class="hint">{{ t("admin.mcp_power" if mcp.oauth.power else "admin.mcp_reads") }}</span>{% else %}<span class="hint">{{ t("admin.mcp_no_oauth") }}</span>{% endif %}</dd></div>
+    <div><dt>Claude Code</dt><dd>{% for command in mcp.commands %}<span><code>{{ command }}</code></span>{% endfor %}</dd></div>
+  </dl>
+</article>
+{% else %}<p class="hint">{{ t("admin.mcp_off") }} <code>mcp.enabled</code></p>{% endif %}
 {% endif %}
 {% endblock %}

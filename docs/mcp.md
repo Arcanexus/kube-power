@@ -27,6 +27,8 @@ It takes about 45 MiB more memory: raise `resources.limits.memory` (256Mi by def
 
 ## Connect a client
 
+The API tab of the [Administration page](ui-administration.md#api) shows the address and the command for Claude Code.
+
 The address is `https://kube-power.example.com/mcp` (streamable HTTP), with the key in `X-API-Key` or `Authorization: Bearer`. For Claude Code:
 
 ```sh
